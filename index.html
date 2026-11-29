@@ -119,7 +119,7 @@ a{color:var(--bl)}
    ============================================================ */
 const Core = (() => {
   const TZ = 'Europe/Rome';
-  const VERSION = 'F1 · 1.9.11';
+  const VERSION = 'F1 · 1.9.12';
   const SCHEMA = 1;
 
   // ---------- date e fuso orario ----------
@@ -1157,6 +1157,49 @@ const Core = (() => {
     return { r, warn };
   }
 
+  // ricetta scritta come testo (da ChatGPT/Gemini, da Internet o da "Copia come testo") → oggetto per normRecipe
+  // regole fisse: nome = prima riga · "590 kcal · 42 g proteine" · saturi/sale/zuccheri · INGREDIENTI · COME SI FA
+  function parseRecipeText(txt, pantry) {
+    const raw = String(txt || '').replace(/\r/g, '').split('\n').map(l => l.replace(/\*\*|__|^#+\s*/g, '').trim());
+    const lines = raw.filter(l => l); if (!lines.length) return { err: 'testo vuoto' };
+    const dec = v => v == null ? null : parseFloat(String(v).replace(',', '.'));
+    const head = /^(ingredienti|occorrente|cosa serve)\b/i, how = /^(come si fa|procedimento|preparazione|istruzioni|passaggi)\b/i;
+    const iI = lines.findIndex(l => head.test(l)), iH = lines.findIndex(l => how.test(l));
+    const top = lines.slice(0, iI >= 0 ? iI : iH >= 0 ? iH : lines.length); const all = lines.join('\n');
+    const o = { n: top[0].replace(/^[^\wÀ-ÿ]+/u, '').replace(/[:.]$/, '').trim() };
+    const info = top.slice(1).join(' · ');
+    // kcal e proteine: anche "P1 610 kcal · 50 g" e "P2 535 kcal · 48 g"
+    const kp = l => { const k = l.match(/(\d{2,4})\s*kcal/i), pr = l.match(/(\d+(?:[.,]\d+)?)\s*g\s*(?:di\s+)?prot/i) || l.match(/prot\w*\s*:?\s*(\d+(?:[.,]\d+)?)/i); return { k: k ? +k[1] : null, p: pr ? Math.round(dec(pr[1])) : null }; };
+    const p1 = top.find(l => /\bP1\b/.test(l) && /kcal/i.test(l)), p2 = top.find(l => /\bP2\b/.test(l) && /kcal/i.test(l));
+    const main = top.find(l => /kcal/i.test(l)); const v = main ? kp(main) : { k: null, p: null };
+    const sat = info.match(/saturi\s*:?\s*~?(\d+(?:[.,]\d+)?)/i), sale = info.match(/\bsale\s*:?\s*~?(\d+(?:[.,]\d+)?)\s*g/i), zuc = info.match(/zuccheri\s*:?\s*~?(\d+(?:[.,]\d+)?)/i);
+    if (sat) o.s = dec(sat[1]); if (sale) o.na = dec(sale[1]); if (zuc) o.z = dec(zuc[1]);
+    // modulo: scritto nel testo, se no dalle kcal
+    const lo = info.toLowerCase();
+    if (/\bCOL\b|colazione/i.test(info)) o.m = 'COL';
+    else if (/\bSP\b|spuntino|merenda/i.test(info)) o.m = 'SP';
+    else if (/\bP[12]\b|pranzo|cena|pasto/i.test(info)) o.m = 'P';
+    else o.m = v.k && v.k < 300 ? 'SP' : 'P';
+    if (o.m === 'P' && p1 && p2) { const a = kp(p1), b = kp(p2); o.k = [a.k, b.k]; o.p = [a.p, b.p]; }
+    else if (o.m === 'P' && v.k) { const isP1 = Math.abs(v.k - 600) < Math.abs(v.k - 550); o.k = isP1 ? [v.k, v.k - 70] : [v.k + 70, v.k]; o.p = isP1 ? [v.p, v.p != null ? v.p - 2 : null] : [v.p != null ? v.p + 2 : null, v.p]; }
+    else { o.k = v.k; o.p = v.p; }
+    // tempo e tipo
+    const mm = info.match(/(\d{1,3})\s*(?:'|’|min)/i); if (mm) o.min = +mm[1];
+    o.t = /🎒|portare|schiscetta|barattolo/i.test(info) ? 'p' : (o.min && o.min <= 10) || (/⚡/.test(info) && !(o.min > 15)) ? 'v' : 'c';
+    // ingredienti e passi
+    const clean = l => l.replace(/^(?:[•\-*–·▪◦]|\d+[.)])\s*/, '').trim();
+    const end = (a, b) => b > a ? b : lines.length;
+    o.dosi = iI >= 0 ? lines.slice(iI + 1, end(iI, iH)).map(clean).filter(Boolean) : [];
+    o.passi = iH >= 0 ? lines.slice(iH + 1, end(iH, iI)).map(clean).filter(Boolean) : [];
+    const ingTxt = o.dosi.join(' ').toLowerCase();
+    const eg = ingTxt.match(/(\d)\s*uov[ao]/); if (eg) o.uova = +eg[1]; else if (/\buovo\b/.test(ingTxt)) o.uova = 1;
+    if (/pesce|salmone|tonno|merluzzo|sgombro|gamber|orata|branzino|nasello|sardin|alici|acciugh|cozze|vongol|calamar|polpo|seppi/.test(ingTxt)) o.pesce = 1;
+    o.ing = (pantry || []).filter(x => { const id = String(x.id).toLowerCase(); const st = id.length > 5 ? id.slice(0, -1) : id; return id === 'uova' ? /\buov[ao]\b/.test(ingTxt) : new RegExp('\\b' + st).test(ingTxt); }).map(x => [x.id]);
+    const miss = []; if (!o.k || (Array.isArray(o.k) && !o.k[1])) miss.push('kcal'); if (!o.p || (Array.isArray(o.p) && !o.p[1])) miss.push('proteine');
+    if (miss.length) return { err: `"${o.n}": mancano ${miss.join(' e ')}. Aggiungi sotto il nome una riga tipo "590 kcal · 42 g proteine".` };
+    return { o };
+  }
+
   // ---------- CONSEV: regole fisse dagli esami (nessuna AI) ----------
   // CONS = conservazione (un valore un po' alto: limiti più stretti) · EV = evoluzione (valori a posto: si punta a migliorare)
   // soglie di riferimento generali; i massimi del cardiologo (saturi 24, sale 5) non cambiano mai: CONS anticipa solo gli avvisi
@@ -1216,7 +1259,7 @@ const Core = (() => {
     return res;
   }
 
-  return { gymSleepMove, gymElig, SLEEP_MIN, Z_WARN, Z_MAX, EX_AREAS, EXAMS, examLatest, consev, excessTips, proteinAdvice, foodIcon, mealQuota, suggestFoods, parseFoods, parseLabel, unitCode, pieceW, PIECE_OPT, eatenTotals, OUT, budget, offTrack, seeded, rebalance, ALC, adjustPlan, weekAlcohol, aerobicDays, SAT_WARN, SAT_MAX, SALT_MAX, UNITS, portion, freeLabel, dayTotals, RECIPES, PANTRY, PANTRY_CATS, STAPLES, TAG, EGG_MAX, FISH_MIN, recGroup, recVals, recDosi, mealCtx, recFits, weekCounts, pickRecipe, pantryMatch, normRecipe, nextGym,TZ, VERSION, SCHEMA, romeParts, romeToUTC, addDays, dow, mondayOf, diffDays, todayRome, nowMinRome, hhmm, WD, WDL, MESI, dateLabel, holidayOf, easter, parseICS, classify, shiftsFromICS, diffShifts, makeResolver, TYPE_INFO, MOD, GYM, GYM_RULE, gymSchedule, planDay, prepTomorrow, H_TYPES, parseHealth, dailyHealth, DAY_TOTAL, encryptBackup, decryptBackup };
+  return { parseRecipeText, gymSleepMove, gymElig, SLEEP_MIN, Z_WARN, Z_MAX, EX_AREAS, EXAMS, examLatest, consev, excessTips, proteinAdvice, foodIcon, mealQuota, suggestFoods, parseFoods, parseLabel, unitCode, pieceW, PIECE_OPT, eatenTotals, OUT, budget, offTrack, seeded, rebalance, ALC, adjustPlan, weekAlcohol, aerobicDays, SAT_WARN, SAT_MAX, SALT_MAX, UNITS, portion, freeLabel, dayTotals, RECIPES, PANTRY, PANTRY_CATS, STAPLES, TAG, EGG_MAX, FISH_MIN, recGroup, recVals, recDosi, mealCtx, recFits, weekCounts, pickRecipe, pantryMatch, normRecipe, nextGym,TZ, VERSION, SCHEMA, romeParts, romeToUTC, addDays, dow, mondayOf, diffDays, todayRome, nowMinRome, hhmm, WD, WDL, MESI, dateLabel, holidayOf, easter, parseICS, classify, shiftsFromICS, diffShifts, makeResolver, TYPE_INFO, MOD, GYM, GYM_RULE, gymSchedule, planDay, prepTomorrow, H_TYPES, parseHealth, dailyHealth, DAY_TOTAL, encryptBackup, decryptBackup };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
 /* ===== fine core ===== */
@@ -1457,7 +1500,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   }
   function vRic() {
     const mode = S.ricMode || 'lista';
-    let h = header('Ricette', mode === 'casa' ? 'Cosa ho in casa?' : 'Ricettario', `<button class="btn or" data-act="recNew">+ Nuova</button>`);
+    let h = header('Ricette', mode === 'casa' ? 'Cosa ho in casa?' : 'Ricettario', `<div class="row" style="gap:6px"><button class="btn sec" data-act="recPaste" aria-label="Incolla ricetta">📋</button><button class="btn or" data-act="recNew">+ Nuova</button></div>`);
     h += `<div class="card">${weekChips(C.todayRome(), dayPlan(C.todayRome()))}<p class="small mute" style="margin:8px 0 0">Contano le ricette scelte con 🎲 in Oggi. Con ${C.EGG_MAX} uova il dado non propone più ricette con le uova fino a lunedì.</p></div>`;
     h += `<div class="seg" style="margin-bottom:12px"><button data-act="ricMode" data-v="lista" class="${mode === 'lista' ? 'on' : ''}">Ricettario</button><button data-act="ricMode" data-v="casa" class="${mode === 'casa' ? 'on' : ''}">🏠 Cosa ho in casa?</button></div>`;
     if (mode === 'casa') {
@@ -1477,7 +1520,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     h += filtSeg('ricTag', tf, [['tutti', 'Tutti'], ['v', '⚡ 5 min'], ['p', '🎒 da portare'], ['c', '🍳 cucinare']]);
     const list = allRec.filter(r => (mf === 'tutte' || r.m === mf) && (tf === 'tutti' || r.t === tf));
     h += `<div class="kick" style="margin:6px 0 8px">${list.length} ricette</div>${list.map(r => recCard(r)).join('')}`;
-    h += `<div class="card"><h2>Hai una ricetta da me?</h2><p class="small mute" style="margin:6px 0 10px">Se ti mando una ricetta come testo (anche una tua corretta), copiala e incollala qui.</p><button class="btn full sec" data-act="recPaste">Incolla ricetta</button></div>`;
+    h += `<div class="card"><h2>Hai una ricetta scritta?</h2><p class="small mute" style="margin:6px 0 10px">Da ChatGPT, Gemini, Internet o da me: copiala e incollala qui, l'app la trasforma in scheda.</p><button class="btn full sec" data-act="recPaste">📋 Incolla ricetta</button></div>`;
     return h;
   }
   const filtSeg = (act, cur, opts) => `<div class="seg" style="margin-bottom:10px">${opts.map(([v, l]) => `<button data-act="${act}" data-v="${v}" class="${cur === v ? 'on' : ''}" style="min-height:38px;padding:6px 10px;font-size:13px">${l}</button>`).join('')}</div>`;
@@ -1562,12 +1605,14 @@ if (typeof module !== 'undefined') module.exports = Core;
     await setSetting('myRecipes', mine); recompute();
   }
   function pasteModal() {
-    modal(`<h2>Incolla ricetta</h2><p class="small mute">Il testo che ti mando io (una o più ricette). Se una ha lo stesso codice di una tua, la sostituisce.</p><textarea id="rpText"></textarea>
+    modal(`<h2>Incolla ricetta</h2><p class="small mute">Incolla il testo di una ricetta: da ChatGPT, Gemini, Internet o da "Copia come testo". Servono il <b>nome</b> nella prima riga e una riga con <b>kcal e proteine</b> (es. "590 kcal · 42 g proteine"); saturi, sale e zuccheri se ci sono. Poi le sezioni <b>INGREDIENTI</b> e <b>COME SI FA</b>. Tocca Controlla e guarda l'anteprima prima di salvare.</p><textarea id="rpText" style="min-height:160px"></textarea>
       <div class="row" style="margin-top:10px"><button class="btn sec" data-act="rpClip" style="flex:1">Incolla appunti</button><button class="btn or" data-act="rpCheck" style="flex:1">Controlla</button></div><div id="rpRes"></div>`);
   }
   function pasteCheck() {
-    let j; try { j = JSON.parse($('#rpText').value.trim()); } catch (e) { $('#rpRes').innerHTML = '<div class="warn" style="margin-top:10px">Testo non leggibile: copialo tutto, dalla prima all\'ultima parentesi.</div>'; return; }
-    const arr = Array.isArray(j) ? j : [j]; const ok = [], bad = [], warns = [];
+    const txt = $('#rpText').value.trim(); let j = null; const ok = [], bad = [], warns = [];
+    if (/^[\[{]/.test(txt)) { try { j = JSON.parse(txt); } catch (e) { $('#rpRes').innerHTML = '<div class="warn" style="margin-top:10px">Testo non leggibile: copialo tutto, dalla prima all\'ultima parentesi.</div>'; return; } }
+    else { const x = C.parseRecipeText(txt, pantryAll); if (x.err) { $('#rpRes').innerHTML = `<div class="warn" style="margin-top:10px">${esc(x.err)}</div>`; return; } j = x.o; }
+    const arr = Array.isArray(j) ? j : [j];
     arr.forEach(o => { const x = C.normRecipe(o, knownIds); if (x.err) bad.push(x.err); else { ok.push(x.r); x.warn.forEach(w => warns.push(`${x.r.n}: ${w}`)); } });
     S._paste = ok;
     $('#rpRes').innerHTML = `${ok.length ? `<div class="ok" style="margin-top:10px">${ok.map(r => `<b>${esc(r.n)}</b> · ${r.m === 'P' ? 'P1·P2' : r.m} · ${kp(r)}${r.id && recById.has(r.id) ? ' · <i>sostituisce la tua</i>' : ''}`).join('<br>')}</div><button class="btn full or" data-act="rpSave">Salva ${ok.length} ${ok.length === 1 ? 'ricetta' : 'ricette'}</button>` : ''}${bad.length || warns.length ? `<div class="warn" style="margin-top:10px">${bad.concat(warns).map(x => `<div class="small">• ${esc(x)}</div>`).join('')}</div>` : ''}`;
@@ -2241,7 +2286,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (a === 'recPaste') return pasteModal();
     if (a === 'rpClip') { try { $('#rpText').value = await navigator.clipboard.readText(); } catch (e) { toast('Incolla a mano: tieni premuto nel riquadro'); } return; }
     if (a === 'rpCheck') return pasteCheck();
-    if (a === 'rpSave') { await saveMine(S._paste); closeModal(); render(true); return toast(`${S._paste.length} ricette salvate`); }
+    if (a === 'rpSave') { await saveMine(S._paste); closeModal(); render(true); return toast(S._paste.length === 1 ? `Ricetta salvata: ${S._paste[0].n}` : `${S._paste.length} ricette salvate`); }
     if (a === 'wipe') { if (confirm('Cancellare davvero tutti i dati da questo dispositivo?')) { await clearAll(); await load(); render(); toast('Dati cancellati'); } return; }
   });
   // incolla nella casella "Cibo": legge il testo originale, con gli a capo, prima che la casella a una riga lo appiattisca
