@@ -119,7 +119,7 @@ a{color:var(--bl)}
    ============================================================ */
 const Core = (() => {
   const TZ = 'Europe/Rome';
-  const VERSION = 'F1 · 1.9.12';
+  const VERSION = 'F1 · 1.9.14';
   const SCHEMA = 1;
 
   // ---------- date e fuso orario ----------
@@ -387,7 +387,8 @@ const Core = (() => {
         add(540, 'dog', 'Cane · col sole, 30\' a passo svelto', 'la luce del mattino rimette l\'orologio');
         if (g) gymItem(630);
         meal(750, 'P1'); meal(770, 'PZ'); add(780, 'dog', 'Cane · digestiva', '10–15 min');
-        meal(900 - C - 30, 'SL', 'prima di uscire'); add(900 - C, 'stop', 'Si parte per il lavoro', `${C} min di tragitto`);
+        add(900 - C, 'stop', 'Si parte per il lavoro', `${C} min di tragitto · porta lo spuntino leggero`);
+        meal(975, 'SL', 'al lavoro · da portare'); // 16:15: spezza le 5 ore tra pranzo e cena al lavoro
         add(900, 'work', 'Turno 15–23', 'in piedi 60" ogni 30 min');
         meal(1110, 'P2', 'cena al lavoro · ' + MOD.P2.d); meal(1290, 'SP', 'chiude la giornata');
         add(home, 'stop', 'A casa', 'niente frigo: se hai fame vera, tisana');
@@ -670,7 +671,7 @@ const Core = (() => {
   // ---------- incolla cibi: da testo (mio blocco, tabella, JSON, etichetta, screenshot Zepp) ai campi del ✏️ ----------
   function unitCode(w) {
     w = String(w || '').toLowerCase().trim();
-    const m = [[/^(g|gr|grammi?|ml|millilitri)\b/, 'g'], [/cucchiain/, 'cc'], [/cucchia/, 'cu'], [/fett/, 'fe'], [/tazz/, 'ta'], [/vasett/, 'va'], [/piatt/, 'pi'], [/ciotol/, 'ci'], [/bicchier/, 'bi'], [/mancia/, 'ma'], [/^(x|×|porz|pezz|unit|gallett|biscott|fett)/, 'por']];
+    const m = [[/^(g|gr|grammi?|ml|millilitri)\b/, 'g'], [/cucchiain/, 'cc'], [/cucchia/, 'cu'], [/fett/, 'fe'], [/tazz/, 'ta'], [/vasett/, 'va'], [/piatt/, 'pi'], [/ciotol/, 'ci'], [/bicchier/, 'bi'], [/mancia/, 'ma'], [/^(pz|pezz)\b.*\bda\s*\d/, 'pz'], [/^pz\b/, 'pz'], [/^(x|×|porz|pezz|unit|gallett|biscott|fett)/, 'por']]; // "3 pz da 40 g" = pezzi col loro peso
     for (const [re, c] of m) if (re.test(w)) return c;
     return null;
   }
