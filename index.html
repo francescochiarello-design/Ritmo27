@@ -119,7 +119,7 @@ a{color:var(--bl)}
    ============================================================ */
 const Core = (() => {
   const TZ = 'Europe/Rome';
-  const VERSION = 'F1 · 1.9.15';
+  const VERSION = 'F1 · 1.9.17';
   const SCHEMA = 1;
 
   // ---------- date e fuso orario ----------
@@ -411,8 +411,8 @@ const Core = (() => {
         break;
       }
       case 'N1':
-        wake = (prev === '15' || prev === '17') ? 540 : 480; bed = 1920;
-        notes.push('Prima notte: pisolino 14:30–16:00 con sveglia fissa · pasto grande alle 19:30 · niente palestra');
+        wake = (prev === '15' || prev === '17') ? 540 : 480; bed = 1980;
+        notes.push('Prima notte: pisolino 14:30–16:00 con sveglia fissa · pasto grande alle 19:30 · spuntino piccolo prima di uscire · niente palestra');
         segs = [[0, wake / 60, 'sleep'], [14.5, 16, 'nap'], [23, 24, 'work']];
         add(wake, 'wake', 'Sveglia', 'giornata normale fino al pisolino'); meal(wake + 30, 'COL');
         add(wake + 75, 'dog', 'Cane · col sole, 30\' a passo svelto', '');
@@ -420,34 +420,48 @@ const Core = (() => {
         add(975, 'dog', 'Cane · dopo il pisolino', 'la luce ti sveglia'); meal(990, 'SL');
         meal(1170, 'P1', 'il vero pasto della notte · ' + MOD.P1.d); meal(1200, 'PZ', 'l\'ultimo dolce: dopo, niente');
         add(1215, 'dog', 'Cane · digestiva', '10–15 min');
+        meal(1380 - C - 15, 'SPm', 'prima di uscire: spezza le ore fino all\'01'); // il giorno arriva a 2.050 kcal
         add(1380 - C, 'stop', 'Si parte per il lavoro', `${C} min di tragitto`);
         add(1380, 'work', 'Turno 23–07', 'luce forte fino alle 03, poi bassa');
         break;
       case 'N2': case 'S': {
-        const home = 420 + C, lie = home + 15;
+        // dopo ogni notte (come fai davvero): a casa cane, spuntino leggero a casa, a letto alle 09
+        const home = 420 + C, lie = Math.max(540, home + 45);
         add(0, 'work', 'Turno in corso fino alle 07', '');
         meal(60, 'SP', 'niente zuccheri'); add(120, 'stop', 'Ultimo caffè', 'dopo, solo acqua o tisana');
         add(180, 'stop', 'Dalle 03 alle 06 solo acqua o tisana', 'fame sotto 3: 20 g di grana');
-        meal(360, 'SPm', 'stomaco leggero prima di sdraiarti');
         add(420, 'stop', 'Fine turno: occhiali da sole per il rientro', 'niente schermi');
-        add(home, 'dog', 'Cane · 5 minuti', 'poi subito a letto');
-        if (type === 'N2') {
-          wake = 840; bed = 1920;
-          notes.push(`Tra due notti: sonno ${hhmm(lie)}–14:00 al buio, testa del letto rialzata · pisolino 45 min alle 21 · niente palestra`);
-          segs = [[0, 7, 'work'], [lie / 60, 14, 'sleep'], [21, 21.75, 'nap'], [23, 24, 'work']];
-          add(lie, 'sleep', 'A letto fino alle 14:00', 'buio totale, tappi, 16–19 °C');
-          add(840, 'wake', 'Sveglia', 'luce e aria'); meal(870, 'P2'); add(900, 'dog', 'Cane · col sole, 30\'', '');
-          meal(990, 'SP'); meal(1170, 'P1', 'il vero pasto della notte · ' + MOD.P1.d); meal(1200, 'PZ');
-          add(1215, 'dog', 'Cane · digestiva', '10–15 min'); add(1260, 'nap', 'Pisolino 45 minuti', 'sveglia fissa');
+        add(home, 'dog', 'Cane · uscita breve', '10–15 min');
+        meal(lie - 45, 'SPm', 'leggero, a casa, prima di dormire');
+        const first = type === 'N2' && resolver.type(addDays(ds, -1)) === 'N1'; // primo giorno di sonno del blocco
+        if (type === 'N2' && first) {
+          wake = 780; bed = 1980;
+          notes.push(`Primo giorno di sonno: a letto ${hhmm(lie)}–13:00, poi pranzo e cane, secondo sonno 15:00–18:00 · niente palestra`);
+          segs = [[0, 7, 'work'], [lie / 60, 13, 'sleep'], [15, 18, 'nap'], [23, 24, 'work']];
+          add(lie, 'sleep', 'A letto fino alle 13:00', 'buio totale, tappi, 16–19 °C');
+          add(780, 'wake', 'Sveglia', 'luce e aria'); meal(795, 'P2', 'pranzo'); add(825, 'dog', 'Cane · col sole', '15–20 min');
+          add(900, 'nap', 'Secondo sonno fino alle 18:00', 'buio, sveglia fissa');
+          meal(1110, 'SP', 'al risveglio'); meal(1200, 'P1', 'il vero pasto della notte · ' + MOD.P1.d); meal(1220, 'PZ');
+          add(1235, 'dog', 'Cane · digestiva', '10–15 min');
+          meal(1380 - C - 15, 'SL', 'prima di uscire'); add(1380 - C, 'stop', 'Si parte per il lavoro', `${C} min di tragitto`);
+          add(1380, 'work', 'Turno 23–07', 'luce forte fino alle 03, poi bassa');
+        } else if (type === 'N2') {
+          wake = 900; bed = 1980;
+          notes.push(`Tra due notti: sonno ${hhmm(lie)}–15:00 al buio (almeno 5–6 ore), testa del letto rialzata · pisolino 45 min alle 21 se riesci · niente palestra`);
+          segs = [[0, 7, 'work'], [lie / 60, 15, 'sleep'], [21, 21.75, 'nap'], [23, 24, 'work']];
+          add(lie, 'sleep', 'A letto fino alle 15:00', 'buio totale, tappi, 16–19 °C');
+          add(900, 'wake', 'Sveglia', 'luce e aria'); meal(915, 'P2'); add(945, 'dog', 'Cane · col sole, 30\'', '');
+          meal(1050, 'SP'); meal(1200, 'P1', 'il vero pasto della notte · ' + MOD.P1.d); meal(1220, 'PZ');
+          add(1235, 'dog', 'Cane · digestiva', '10–15 min'); add(1260, 'nap', 'Pisolino 45 minuti', 'se riesci · sveglia fissa');
           meal(1380 - C - 15, 'SL', 'prima di uscire'); add(1380 - C, 'stop', 'Si parte per il lavoro', `${C} min di tragitto`);
           add(1380, 'work', 'Turno 23–07', 'luce forte fino alle 03, poi bassa');
         } else {
-          wake = 750; bed = 1350;
-          notes.push('Smonto: dormi solo fino alle 12:30, poi luce e cane · a letto alle 22:30 · niente palestra');
-          segs = [[0, 7, 'work'], [lie / 60, 12.5, 'sleep']];
-          add(lie, 'sleep', 'A letto fino alle 12:30', 'buio totale, tappi');
-          add(750, 'wake', 'Sveglia', 'subito luce e aria'); meal(780, 'P1'); add(810, 'dog', 'Cane · col sole, 30\'', '');
-          meal(990, 'SP'); meal(1170, 'P2'); meal(1200, 'PZ', 'se ti va'); add(1215, 'dog', 'Cane · digestiva', '10–15 min');
+          wake = 780; bed = 1350;
+          notes.push(`Smonto: dormi ${hhmm(lie)}–13:00, poi luce e cane · a letto alle 22:30 per rientrare nel ritmo · niente palestra`);
+          segs = [[0, 7, 'work'], [lie / 60, 13, 'sleep']];
+          add(lie, 'sleep', 'A letto fino alle 13:00', 'buio totale, tappi');
+          add(780, 'wake', 'Sveglia', 'subito luce e aria'); meal(795, 'P1'); add(825, 'dog', 'Cane · col sole, 30\'', '');
+          meal(945, 'SL'); meal(1050, 'SP'); meal(1185, 'P2'); meal(1205, 'PZ', 'se ti va'); add(1220, 'dog', 'Cane · digestiva', '10–15 min');
         }
         break;
       }
@@ -648,7 +662,8 @@ const Core = (() => {
     const h = item.t / 60;
     const atWork = plan.segs.some(([a, b, k]) => k === 'work' && h >= a && h < b);
     const fast = ['07', 'N1', 'N2'].includes(plan.type);
-    const tags = atWork ? ['p'] : fast ? ['v'] : ['v', 'p', 'c'];
+    const leaving = recGroup(item.mod) === 'SP' && plan.segs.some(([a, , k]) => k === 'work' && a * 60 > item.t && a * 60 - item.t <= 75); // spuntino prima di uscire: va bene anche da portare
+    const tags = atWork ? ['p'] : fast ? (leaving ? ['v', 'p'] : ['v']) : ['v', 'p', 'c'];
     const late = recGroup(item.mod) === 'SP' && (item.t >= 1320 || item.t < 420); // spuntini dalle 22 alle 7: niente dolci
     return { atWork, fast, tags, late };
   }
@@ -878,7 +893,7 @@ const Core = (() => {
   // ---------- imprevisti: la giornata si adatta a quello che è successo davvero ----------
   const ALC = { birra: ['Birra 33 cl', 145, 1.5], vino: ['Vino, 1 calice', 100, 0.1], spritz: ['Spritz / aperitivo', 160, 0.2], super: ['Superalcolico, 4 cl', 100, 0] };
   const isAerobic = x => x.kind === 'gym' || (x.kind === 'dog' && /30'/.test(x.key || x.label));
-  function adjustPlan(plan, log, prevLog, nextWake) {
+  function adjustPlan(plan, log, prevLog, nextWake, nextEarly = 0) { // nextEarly = minuti di anticipo della sveglia di domani (spostata a mano)
     const P = { ...plan, items: plan.items.map(x => ({ ...x, key: x.key || `${x.t}|${x.label}` })), notes: [...plan.notes], segs: plan.segs.map(s => [...s]), applied: [] };
     const done = (log && log.done) || {};
     const bedIt = () => P.items.find(x => x.kind === 'sleep' && x.label === 'A letto');
@@ -974,6 +989,18 @@ const Core = (() => {
         P.notes.unshift(`Dormito ${h} ore: pisolino di 20 minuti entro le 15 se puoi, spuntino proteico a portata (oggi la fame sarà più forte), niente caffè dopo le ${P.coffee}`);
         P.applied.push(`Dormito ${h} ore`);
       }
+    }
+    // sveglia di domani anticipata: stasera a letto prima dello stesso tempo, così le ore di sonno restano quelle giuste.
+    // Si anticipano anche cena, cane e rilassamento delle ultime 3 ore (non quelli già fatti). Al massimo 2 ore e mezza prima.
+    const bb = bedIt();
+    if (nextEarly > 0 && bb && bb.t >= 1200 && !done[bb.key] && nextWake != null) {
+      const plannedSleep = nextWake + nextEarly + 1440 - bb.t; // ore previste prima dell'anticipo
+      const d = Math.min(nextEarly, 150), old = bb.t, from = old - 180;
+      for (const x of P.items) if (x !== bb && x.t >= from && x.t < old && !['work', 'relax'].includes(x.kind) && !/^Si parte/.test(x.label) && !done[x.key]) x.t -= d;
+      bb.t = old - d; bb.detail = `domani sveglia alle ${hhmm(nextWake)}`; fixBed(old);
+      const sl = nextWake + 1440 - bb.t, hs = v => String(Math.round(v / 6) / 10).replace('.', ',');
+      P.notes.unshift(`Domani sveglia alle ${hhmm(nextWake)} (${d} min prima): stasera a letto alle ${hhmm(bb.t)} per dormire ${hs(sl)} ore${d < nextEarly ? ` (servirebbero ${hs(plannedSleep)})` : ''}; cena e cane anticipati di ${d} min · ultimo caffè entro le ${P.coffee}`);
+      P.applied.push(`Letto anticipato di ${d} min per la sveglia di domani`);
     }
     P.items.sort((a, b) => a.t - b.t);
     return P;
@@ -1381,7 +1408,10 @@ if (typeof module !== 'undefined') module.exports = Core;
   function dayPlan(ds) { // piano del giorno già adattato agli imprevisti segnati
     const raw = C.planDay(ds, resolver, gymMap, S.set, S.shifts);
     const nxt = C.planDay(C.addDays(ds, 1), resolver, gymMap, S.set, S.shifts);
-    const P = C.adjustPlan(raw, S.logs.get(ds), S.logs.get(C.addDays(ds, -1)), nxt.wake);
+    const d1 = C.addDays(ds, 1), nxt2 = C.planDay(C.addDays(ds, 2), resolver, gymMap, S.set, S.shifts);
+    const nxtAdj = C.adjustPlan(nxt, S.logs.get(d1), S.logs.get(ds), nxt2.wake); const wIt = nxtAdj.items.find(x => x.kind === 'wake');
+    const nWake = wIt ? wIt.t : nxt.wake, early = nxt.wake != null && nWake < nxt.wake ? nxt.wake - nWake : 0;
+    const P = C.adjustPlan(raw, S.logs.get(ds), S.logs.get(C.addDays(ds, -1)), nWake, early);
     const hh = h => String(Math.round(h * 10) / 10).replace('.', ','); const dw = d => C.dateLabel(d).split(' ')[0];
     const mv = gymMoves.moved[ds], lt = gymMoves.light[ds];
     if (mv && mv.to) P.notes.unshift(`Dormito ${hh(mv.h)} ore: la palestra ${gymMap[mv.to]} si sposta a ${dw(mv.to)}, quando sarai più riposato`);
