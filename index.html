@@ -119,7 +119,7 @@ a{color:var(--bl)}
    ============================================================ */
 const Core = (() => {
   const TZ = 'Europe/Rome';
-  const VERSION = 'F1 · 1.9.17';
+  const VERSION = 'F1 · 1.9.18';
   const SCHEMA = 1;
 
   // ---------- date e fuso orario ----------
@@ -928,7 +928,7 @@ const Core = (() => {
         fixBed(oldBed);
         P.applied.push(`Orari spostati di ${delta > 0 ? '+' : ''}${delta} min da "${a.label}"`);
         const b = bedIt();
-        if (b && nextWake != null) { const sl = nextWake + 1440 - b.t; if (sl < 420) P.notes.unshift(`Stanotte dormi circa ${String(Math.round(sl / 6) / 10).replace('.', ',')} ore: domani pisolino di 20 minuti appena puoi`); }
+        if (b && nextWake != null) { const sl = nextWake + 1440 - b.t; if (sl < 420) P._shortSleep = true; }
       }
       if (e.type === 'meal') {
         const big = e.size === 'pasto', gap = big ? 180 : 120, minBed = e.t + gap;
@@ -966,7 +966,7 @@ const Core = (() => {
         else a.t = e.t;
         fixBed(oldBed);
         P.applied.push(`Spostata: ${a.label} alle ${hhmm(e.t)}${e.after ? ' (e le successive)' : ''}`);
-        const b = bedIt(); if (b && nextWake != null) { const sl = nextWake + 1440 - b.t; if (sl < 420) P.notes.unshift(`Stanotte dormi circa ${String(Math.round(sl / 6) / 10).replace('.', ',')} ore: domani pisolino di 20 minuti appena puoi`); }
+        const b = bedIt(); if (b && nextWake != null) { const sl = nextWake + 1440 - b.t; if (sl < 420) P._shortSleep = true; }
       }
       if (e.type === 'drop') { // tolta da oggi, senza recupero
         const i = P.items.findIndex(x => x.key === e.key && x.kind !== 'work' && !done[x.key]); if (i < 0) continue;
@@ -1002,6 +1002,14 @@ const Core = (() => {
       P.notes.unshift(`Domani sveglia alle ${hhmm(nextWake)} (${d} min prima): stasera a letto alle ${hhmm(bb.t)} per dormire ${hs(sl)} ore${d < nextEarly ? ` (servirebbero ${hs(plannedSleep)})` : ''}; cena e cane anticipati di ${d} min · ultimo caffè entro le ${P.coffee}`);
       P.applied.push(`Letto anticipato di ${d} min per la sveglia di domani`);
     }
+    // a fine giornata, una sola volta: quante ore dormi davvero dopo tutti gli spostamenti, e ora del letto giusta nei messaggi
+    const bf = bedIt();
+    if (bf && nextWake != null && bf.t >= 1200) {
+      const sl = nextWake + 1440 - bf.t;
+      if (sl < 420 && (P._shortSleep || nextEarly > 0)) P.notes.unshift(`Stanotte dormi circa ${String(Math.round(sl / 6) / 10).replace('.', ',')} ore: domani pisolino di 20 minuti appena puoi`);
+      if (bf.t !== plan.bed) P.notes = P.notes.map(n => /^Domani|Rientro rapido/.test(n) && !/sveglia alle/.test(n) ? n.replace(/a letto alle \d{2}:\d{2}/, `a letto alle ${hhmm(bf.t)}`) : n);
+    }
+    P.notes = [...new Set(P.notes)]; delete P._shortSleep;
     P.items.sort((a, b) => a.t - b.t);
     return P;
   }
@@ -1460,7 +1468,8 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (backupOld && (S.shifts.size || S.health.length)) h += `<div class="warn"><b>Backup da fare.</b> ${S.set.lastBackup ? 'L\'ultimo è di più di 7 giorni fa.' : 'Non ne hai ancora fatto uno.'} <button class="btn ghost" data-act="goBackup" style="color:#C2410C;text-decoration:underline">Fallo ora</button></div>`;
     h += dayCard(p, log, ds, today);
     if (nextIt) h += `<div class="card" style="border:2px solid var(--or)"><div class="kick" style="color:var(--or)">Prossima cosa · ${C.hhmm(nextIt.t)}</div><div style="font-size:18px;font-weight:800;margin-top:4px">${esc(nextIt.label)}</div><div class="small mute">${esc(nextIt.detail || '')}</div></div>`;
-    if (p.notes.length || p.checks.length) h += `<div class="card">${p.notes.map(n => `<div class="row" style="align-items:flex-start;margin-bottom:6px">${svg('stop', '#9A3412', 18)}<div style="font-size:13px;font-weight:600;color:#9A3412">${esc(n)}</div></div>`).join('')}${p.checks.length ? `<div class="row" style="gap:6px;flex-wrap:wrap">${p.checks.map(c => `<span class="pill" style="background:#EEF3FF;color:#1D4ED8">${esc(c)}</span>`).join('')}</div>` : ''}</div>`;
+    const nOpen = !!S.set.notesOpen, nMax = 2;
+    if (p.notes.length || p.checks.length) h += `<div class="card">${p.notes.map((n, i) => `<div class="row" style="align-items:flex-start;margin-bottom:6px;${!nOpen && i >= nMax ? 'display:none' : ''}">${svg('stop', '#9A3412', 18)}<div style="font-size:13px;font-weight:600;color:#9A3412">${esc(n)}</div></div>`).join('')}${p.notes.length > nMax ? `<button class="btn ghost full" data-act="notesToggle" style="font-weight:700;margin-bottom:6px">${nOpen ? '🔺 Nascondi gli altri avvisi' : `🔻 Mostra tutti gli avvisi (${p.notes.length})`}</button>` : ''}${p.checks.length ? `<div class="row" style="gap:6px;flex-wrap:wrap">${p.checks.map(c => `<span class="pill" style="background:#EEF3FF;color:#1D4ED8">${esc(c)}</span>`).join('')}</div>` : ''}</div>`;
     const evs = log.events || [];
     if (evs.length) h += `<div class="card" style="border-left:6px solid #9A3412"><div class="kick" style="color:#9A3412">Imprevisti di oggi</div>${evs.map((e, i) => `<div class="row" style="justify-content:space-between;margin-top:6px"><span class="small"><b>${esc(impLabel(e))}</b></span><button class="btn ghost" data-act="impDel" data-i="${i}" style="color:#9A3412" aria-label="Annulla">✕</button></div>`).join('')}<div class="small mute" style="margin-top:4px">La giornata qui sotto è già adattata. ✕ per annullare.</div></div>`;
     h += `<div class="row" style="justify-content:space-between;margin:6px 0 8px"><div class="kick">La giornata · ${done}/${p.items.length} fatto</div><div class="row" style="gap:4px"><button class="btn sec small" data-act="imp" style="min-height:40px;padding:6px 10px">🔀 Imprevisto</button><button class="btn ghost small" data-act="editDay">Modifica giorno</button></div></div><div class="small mute" style="margin:-4px 0 8px">Tocca l'orario di una riga (⋯) per spostarla, saltarla o toglierla.</div>`;
@@ -2278,6 +2287,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       if (e && (e.type === 'alcohol' || e.type === 'meal')) { const k = `${e.t}|${e.type === 'alcohol' ? 'Alcol' : 'Fuori pasto'}`; if (l.free) delete l.free[k]; delete l.done[k]; }
       await put('daylogs', l); render(true); return toast('Imprevisto annullato');
     }
+    if (a === 'notesToggle') { await setSetting('notesOpen', !S.set.notesOpen); return render(true); }
     // esami e CONSEV
     if (a === 'examNew') return examModal(null);
     if (a === 'examEdit') return examModal(t.dataset.id);
