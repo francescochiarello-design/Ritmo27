@@ -119,7 +119,7 @@ a{color:var(--bl)}
    ============================================================ */
 const Core = (() => {
   const TZ = 'Europe/Rome';
-  const VERSION = 'F1 · 1.9.14';
+  const VERSION = 'F1 · 1.9.15';
   const SCHEMA = 1;
 
   // ---------- date e fuso orario ----------
@@ -1201,6 +1201,37 @@ const Core = (() => {
     return { o };
   }
 
+  // ---------- dosi "a occhio": grammi → misure di casa (regole fisse) ----------
+  // EYE_MOD = piatto a occhio per ogni modulo; eyeMeasure(nome, grammi) = traduzione dei grammi in cucchiai, vasetti, pugni, palmi
+  const EYE_MOD = {
+    COL: 'yogurt greco: 1 vasetto grande (250 g) · avena: 4 cucchiai (40 g) · frutta: 1 pezzo medio (150 g) · noci: 3–4 gherigli (15 g)',
+    P1: 'proteine: 1 palmo della mano, spesso un dito (150 g) · pasta o riso crudi: 1 pugno pieno (70–80 g), o pane 3 fette (100 g) · verdure: 2 pugni (300 g) · olio: 1 cucchiaio (10 g)',
+    P2: 'proteine: 1 palmo (150 g) · pasta o riso crudi: 1 pugno raso (50 g), o pane 2 fette (70 g) · verdure: 2 pugni (300 g) · olio: 1 cucchiaio (10 g)',
+    SP: '1 vasetto di yogurt greco (170 g) + 1 cucchiaino di miele, oppure 1 vasetto di fiocchi di latte (150 g) + 1 frutto',
+    SPm: 'mezzo vasetto di yogurt greco (85 g) + qualche pezzo di frutta',
+    SL: '1 frutto medio + 1 manciata piccola di mandorle (15 g, circa 12)',
+    PZ: '2 quadretti di cioccolato fondente (20 g) + 1 bicchiere di vino (125 ml), oppure uno solo dei due un po\' più abbondante'
+  };
+  function eyeMeasure(n, g) {
+    const x = String(n || '').toLowerCase(); g = +g; if (!(g > 0)) return '';
+    const r = (v, s = 1) => Math.max(s, Math.round(v / s) * s), cu = v => { const c = r(v / 15); return `${c} ${c === 1 ? 'cucchiaio colmo' : 'cucchiai colmi'}`; };
+    // mezzi: 0,5 → "mezzo palmo" · 1 → "1 palmo" · 1,5 → "1 palmo e mezzo" · 2 → "2 palmi"
+    const half = (v, s, pl, f = false) => { const h = Math.max(0.5, Math.round(v * 2) / 2), m = f ? 'mezza' : 'mezzo'; return h === 0.5 ? `${m} ${s}` : h % 1 ? `${Math.floor(h)} ${Math.floor(h) === 1 ? s : pl} e mezz${f ? 'a' : 'o'}` : `${h} ${h === 1 ? s : pl}`; };
+    if (/yogurt|skyr|fiocchi di latte|ricotta|quark/.test(x)) { const pot = /fiocchi/.test(x) ? 150 : 170; if (g < pot * 0.8) return cu(g); const n1 = Math.floor(g / pot), rest = g - n1 * pot; return `${n1} ${n1 === 1 ? 'vasetto' : 'vasetti'} da ${pot} g${rest >= 10 ? ` + ${cu(rest)}` : ''}`; }
+    if (/latte|kefir/.test(x)) return half(g / 200, 'bicchiere', 'bicchieri');
+    if (/pasta|riso|cous|farro|orzo|quinoa/.test(x) && !/cott/.test(x)) return g >= 65 ? '1 pugno pieno (crudo)' : g >= 40 ? '1 pugno raso (crudo)' : 'mezzo pugno (crudo)';
+    if (/pollo|tacchino|manzo|vitello|carne|bistecc|hamburger|salmone|tonno|merluzz|pesce|orata|branzin|sgombr|gamber|bocconcin/.test(x)) return half(g / 150, 'palmo', 'palmi');
+    if (/mandorl|noc[ei]|nocciol|pistacch|anacard|arachid(?!.*burro)/.test(x)) return g < 10 ? 'qualche pezzo' : half(g / 30, 'manciata', 'manciate', true);
+    if (/album/.test(x)) { const a = r(g / 33); return `circa ${a} ${a === 1 ? 'albume' : 'albumi'} (${r(g, 10)} ml dal brick)`; }
+    if (/\buov[ao]\b/.test(x)) { const u = r(g / 55); return `${u} ${u === 1 ? 'uovo' : 'uova'}`; }
+    if (/olio/.test(x)) { const c = r(g / 10); return `${c} ${c === 1 ? 'cucchiaio' : 'cucchiai'}`; }
+    if (/avena|muesli|granola/.test(x)) return `${r(g / 10)} cucchiai`;
+    if (/pane|piadin/.test(x)) return half(g / 30, 'fetta', 'fette', true);
+    if (/grana|parmig/.test(x)) return `${r(g / 5)} cucchiai grattugiati`;
+    if (/insalat|verdur|zucchin|carot|finocch|broccol|spinac|pomodor|peperon/.test(x)) return half(g / 150, 'pugno', 'pugni');
+    return '';
+  }
+
   // ---------- CONSEV: regole fisse dagli esami (nessuna AI) ----------
   // CONS = conservazione (un valore un po' alto: limiti più stretti) · EV = evoluzione (valori a posto: si punta a migliorare)
   // soglie di riferimento generali; i massimi del cardiologo (saturi 24, sale 5) non cambiano mai: CONS anticipa solo gli avvisi
@@ -1260,7 +1291,7 @@ const Core = (() => {
     return res;
   }
 
-  return { parseRecipeText, gymSleepMove, gymElig, SLEEP_MIN, Z_WARN, Z_MAX, EX_AREAS, EXAMS, examLatest, consev, excessTips, proteinAdvice, foodIcon, mealQuota, suggestFoods, parseFoods, parseLabel, unitCode, pieceW, PIECE_OPT, eatenTotals, OUT, budget, offTrack, seeded, rebalance, ALC, adjustPlan, weekAlcohol, aerobicDays, SAT_WARN, SAT_MAX, SALT_MAX, UNITS, portion, freeLabel, dayTotals, RECIPES, PANTRY, PANTRY_CATS, STAPLES, TAG, EGG_MAX, FISH_MIN, recGroup, recVals, recDosi, mealCtx, recFits, weekCounts, pickRecipe, pantryMatch, normRecipe, nextGym,TZ, VERSION, SCHEMA, romeParts, romeToUTC, addDays, dow, mondayOf, diffDays, todayRome, nowMinRome, hhmm, WD, WDL, MESI, dateLabel, holidayOf, easter, parseICS, classify, shiftsFromICS, diffShifts, makeResolver, TYPE_INFO, MOD, GYM, GYM_RULE, gymSchedule, planDay, prepTomorrow, H_TYPES, parseHealth, dailyHealth, DAY_TOTAL, encryptBackup, decryptBackup };
+  return { EYE_MOD, eyeMeasure, parseRecipeText, gymSleepMove, gymElig, SLEEP_MIN, Z_WARN, Z_MAX, EX_AREAS, EXAMS, examLatest, consev, excessTips, proteinAdvice, foodIcon, mealQuota, suggestFoods, parseFoods, parseLabel, unitCode, pieceW, PIECE_OPT, eatenTotals, OUT, budget, offTrack, seeded, rebalance, ALC, adjustPlan, weekAlcohol, aerobicDays, SAT_WARN, SAT_MAX, SALT_MAX, UNITS, portion, freeLabel, dayTotals, RECIPES, PANTRY, PANTRY_CATS, STAPLES, TAG, EGG_MAX, FISH_MIN, recGroup, recVals, recDosi, mealCtx, recFits, weekCounts, pickRecipe, pantryMatch, normRecipe, nextGym,TZ, VERSION, SCHEMA, romeParts, romeToUTC, addDays, dow, mondayOf, diffDays, todayRome, nowMinRome, hhmm, WD, WDL, MESI, dateLabel, holidayOf, easter, parseICS, classify, shiftsFromICS, diffShifts, makeResolver, TYPE_INFO, MOD, GYM, GYM_RULE, gymSchedule, planDay, prepTomorrow, H_TYPES, parseHealth, dailyHealth, DAY_TOTAL, encryptBackup, decryptBackup };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
 /* ===== fine core ===== */
@@ -1901,8 +1932,8 @@ if (typeof module !== 'undefined') module.exports = Core;
       ${(() => { const q = C.mealQuota(it.mod, list); if (!q) return ''; const w = Math.min(100, Math.round(q.k / q.hi * 100)), mk = Math.round(q.qk / q.hi * 100); const col = q.st === 'over' ? '#534AB7' : q.st === 'warn' ? '#EF9F27' : '#3B6D11';
         return `<div class="card" id="frQuota" style="padding:12px 14px"><div class="row" style="gap:8px;align-items:center">${stBadge(q.st, 20)}<div class="small"><b>${esc(C.MOD[it.mod].n)}: ${migl(q.k)} di ${q.qk} kcal${q.needP ? ` · ${String(Math.round(q.p)).replace('.', ',')} di ${q.qp} g proteine` : ''}</b><br><span class="mute">${list.length ? esc(q.msg) : 'ancora niente segnato'}${it.mod === 'PZ' ? ' · massimo 320' : ''}</span></div></div>
           <div style="position:relative;height:10px;background:#ECEAE4;border-radius:5px;margin-top:8px;overflow:hidden"><div style="width:${w}%;height:100%;background:${col}"></div><div style="position:absolute;left:${mk}%;top:0;bottom:0;width:2px;background:#15171C"></div></div>
-          <div class="small mute" style="margin-top:4px">La lineetta nera è la quota del pasto.</div>${(() => { const sug = frSuggest(it.mod, list); if (!sug.length) return ''; S._frSug = sug;
-            return `<div class="small" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><b>${C.mealQuota(it.mod, list).needP && C.mealQuota(it.mod, list).qp - C.mealQuota(it.mod, list).p > 3 ? `Per le proteine che mancano (${Math.round(C.mealQuota(it.mod, list).qp - C.mealQuota(it.mod, list).p)} g):` : 'Per completare, dai tuoi cibi:'}</b></div>${sug.map((x, i) => `<button data-act="frSug" data-i="${i}" style="display:block;width:100%;text-align:left;margin-top:6px;padding:9px 12px;height:auto;min-height:44px;white-space:normal;line-height:1.35;font-size:15px;font-weight:400;background:#fff;border:2px solid var(--line);border-radius:12px;color:inherit">＋ <b>${esc(x.n)}</b> · ${esc(C.freeLabel({ unit: x.unit, qty: x.qty, pw: x.pw, g: x.r.g }))}<br><span class="mute" style="font-size:14px">+${x.r.k} kcal · <b>+${String(x.r.p).replace('.', ',')} g proteine</b>${x.r.s != null ? ` · saturi ${String(x.r.s).replace('.', ',')} g` : ''}${x.extra ? ' · <i>non è nel tuo elenco</i>' : ''}${x.over > 0 ? `<br>${x.swap ? `per restare in quota togli <b>${esc(x.swap.n)}</b> (−${x.swap.k} kcal)` : `sfori la quota di ${x.over} kcal: alleggerisci il pasto dopo`}` : ''}</span></button>`).join('')}<div class="small mute" style="margin-top:4px">Tocca per aggiungerlo al pasto (poi puoi toglierlo con ✕).</div>`; })()}</div>`; })()}
+          <div class="small mute" style="margin-top:4px">La lineetta nera è la quota del pasto.</div>${C.EYE_MOD[it.mod] ? `<div class="small" style="margin-top:8px;background:#E1F5EE;color:#04342C;border-radius:8px;padding:7px 9px">✋ <b>A occhio per questo pasto:</b> ${esc(C.EYE_MOD[it.mod])}</div>` : ''}${(() => { const sug = frSuggest(it.mod, list); if (!sug.length) return ''; S._frSug = sug;
+            return `<div class="small" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><b>${C.mealQuota(it.mod, list).needP && C.mealQuota(it.mod, list).qp - C.mealQuota(it.mod, list).p > 3 ? `Per le proteine che mancano (${Math.round(C.mealQuota(it.mod, list).qp - C.mealQuota(it.mod, list).p)} g):` : 'Per completare, dai tuoi cibi:'}</b></div>${sug.map((x, i) => `<button data-act="frSug" data-i="${i}" style="display:block;width:100%;text-align:left;margin-top:6px;padding:9px 12px;height:auto;min-height:44px;white-space:normal;line-height:1.35;font-size:15px;font-weight:400;background:#fff;border:2px solid var(--line);border-radius:12px;color:inherit">＋ <b>${esc(x.n)}</b> · ${esc(C.freeLabel({ unit: x.unit, qty: x.qty, pw: x.pw, g: x.r.g }))}${x.unit === 'g' && C.eyeMeasure(x.n, x.r.g) ? ` <span style="color:#085041">≈ ${esc(C.eyeMeasure(x.n, x.r.g))}</span>` : ''}<br><span class="mute" style="font-size:14px">+${x.r.k} kcal · <b>+${String(x.r.p).replace('.', ',')} g proteine</b>${x.r.s != null ? ` · saturi ${String(x.r.s).replace('.', ',')} g` : ''}${x.extra ? ' · <i>non è nel tuo elenco</i>' : ''}${x.over > 0 ? `<br>${x.swap ? `per restare in quota togli <b>${esc(x.swap.n)}</b> (−${x.swap.k} kcal)` : `sfori la quota di ${x.over} kcal: alleggerisci il pasto dopo`}` : ''}</span></button>`).join('')}<div class="small mute" style="margin-top:4px">Tocca per aggiungerlo al pasto (poi puoi toglierlo con ✕).</div>`; })()}</div>`; })()}
       ${list.length ? `<div class="card">${list.map((f, i) => `<div class="row" style="justify-content:space-between;margin-bottom:6px;${S._frDose && S._frDose.k === key && S._frDose.i === i ? 'background:#FAEEDA;border-radius:10px;padding:4px 6px' : ''}"><button class="small" data-act="freeEdit" data-k="${esc(key)}" data-i="${i}" style="all:unset;cursor:pointer;flex:1;font-size:14px;line-height:1.45"><b>${esc(f.n)}</b> · ${esc(C.freeLabel(f))} <span style="color:#B5461F">✎</span><br><span class="mute">${f.k} kcal · ${String(f.p).replace('.', ',')} g proteine${f.s != null ? ` · saturi ${String(f.s).replace('.', ',')} g` : ''}${f.z != null ? ` · zuccheri ${String(f.z).replace('.', ',')} g` : ''}${f.na != null ? ` · sale ${String(f.na).replace('.', ',')} g` : ''}${f.uova ? ` · 🥚${f.uova}` : ''}</span></button><button class="btn ghost" data-act="freeDel" data-k="${esc(key)}" data-i="${i}" style="color:#9A3412" aria-label="Togli">✕</button></div>`).join('')}<div class="small" style="border-top:1px solid var(--line);padding-top:6px"><b>Totale: ${Math.round(tk)} kcal · ${Math.round(tp)} g proteine</b></div><div class="small mute" style="margin-top:2px">Tocca un cibo per cambiarne la dose · ✕ per toglierlo</div></div>` : ''}
       ${ed ? '' : `<button class="btn sec full" data-act="frPaste" style="margin-bottom:10px">📋 Incolla cibi dal testo copiato</button><div id="frPasteBox" class="card" style="display:none"></div>`}
       ${(() => { const rr = log.rec && recById.get(log.rec[key]); if (!rr || (log.recKeep && log.recKeep[key])) return ''; return `<div class="card" style="border-left:6px solid #F59E0B"><div class="small">Per questo pasto c'era <b>${esc(rr.n)}</b>. L'hai mangiata?</div><div class="seg" style="margin-top:8px"><button data-act="frRec" data-v="si">Sì, anche quella</button><button data-act="frRec" data-v="domani">No: spostala a domani</button><button data-act="frRec" data-v="via">No: toglila</button></div></div>`; })()}
