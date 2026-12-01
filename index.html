@@ -119,7 +119,7 @@ a{color:var(--bl)}
    ============================================================ */
 const Core = (() => {
   const TZ = 'Europe/Rome';
-  const VERSION = 'F1 · 1.9.20';
+  const VERSION = 'F1 · 1.9.22';
   const SCHEMA = 1;
 
   // ---------- date e fuso orario ----------
@@ -502,8 +502,6 @@ const Core = (() => {
     }
     const checks = [];
     if (settings.rampStart && ds >= settings.rampStart) {
-      if ([0, 2, 4].includes(dow(ds))) checks.push('bilancia al mattino');
-      if (dow(ds) === 0 && Math.floor(diffDays(mondayOf(settings.rampStart), ds) / 7) % 2 === 0) checks.push('misura la vita');
     }
     const kcal = it.filter(x => x.kind === 'meal').reduce((a, x) => a + MOD[x.mod].k, 0);
     const prot = it.filter(x => x.kind === 'meal').reduce((a, x) => a + MOD[x.mod].p, 0);
@@ -526,9 +524,10 @@ const Core = (() => {
     peso: { n: 'Peso', u: 'kg', rel: 'alta' }, passi: { n: 'Passi', u: 'passi/giorno', rel: 'alta' },
     fc_riposo: { n: 'Battiti a riposo', u: 'bpm', rel: 'alta' }, respiro: { n: 'Respiri notturni', u: 'atti/min', rel: 'alta (andamento)' },
     sonno: { n: 'Sonno', u: 'ore', rel: 'alta (durata)' }, pa_sis: { n: 'Pressione massima', u: 'mmHg', rel: 'alta' },
-    pa_dia: { n: 'Pressione minima', u: 'mmHg', rel: 'alta' }, energia: { n: 'Calorie attive', u: 'kcal', rel: 'indicativa' }
+    pa_dia: { n: 'Pressione minima', u: 'mmHg', rel: 'alta' }, energia: { n: 'Calorie attive', u: 'kcal', rel: 'indicativa' },
+    vita: { n: 'Giro vita', u: 'cm', rel: 'alta' }, riposo: { n: 'Calorie a riposo', u: 'kcal', rel: 'indicativa' }
   };
-  const H_ALIAS = { peso: 'peso', weight: 'peso', 'body mass': 'peso', 'massa corporea': 'peso', passi: 'passi', steps: 'passi', 'step count': 'passi', fc_riposo: 'fc_riposo', 'resting heart rate': 'fc_riposo', 'frequenza cardiaca a riposo': 'fc_riposo', respiro: 'respiro', 'respiratory rate': 'respiro', 'frequenza respiratoria': 'respiro', sonno: 'sonno', sleep: 'sonno', 'sleep analysis': 'sonno', 'analisi del sonno': 'sonno', pa_sis: 'pa_sis', 'blood pressure systolic': 'pa_sis', 'pressione sistolica': 'pa_sis', pa_dia: 'pa_dia', 'blood pressure diastolic': 'pa_dia', 'pressione diastolica': 'pa_dia', energia: 'energia', 'active energy': 'energia', 'energia attiva': 'energia' };
+  const H_ALIAS = { peso: 'peso', weight: 'peso', 'body mass': 'peso', 'massa corporea': 'peso', passi: 'passi', steps: 'passi', 'step count': 'passi', fc_riposo: 'fc_riposo', 'resting heart rate': 'fc_riposo', 'frequenza cardiaca a riposo': 'fc_riposo', respiro: 'respiro', 'respiratory rate': 'respiro', 'frequenza respiratoria': 'respiro', sonno: 'sonno', sleep: 'sonno', 'sleep analysis': 'sonno', 'analisi del sonno': 'sonno', pa_sis: 'pa_sis', 'blood pressure systolic': 'pa_sis', 'pressione sistolica': 'pa_sis', pa_dia: 'pa_dia', 'blood pressure diastolic': 'pa_dia', 'pressione diastolica': 'pa_dia', energia: 'energia', 'active energy': 'energia', 'energia attiva': 'energia', vita: 'vita', 'waist circumference': 'vita', 'circonferenza vita': 'vita', 'giro vita': 'vita', riposo: 'riposo', 'basal energy burned': 'riposo', 'resting energy': 'riposo', 'energia a riposo': 'riposo' };
   const SLEEP_YES = /asleep|core|deep|rem|sonno|addormentat|principale|profondo|leggero|essenziale|base|nucleo|unspecified|non specificato/i;
   const SLEEP_NO = /in ?bed|a letto|awake|sveglio|veglia|^\s*sveglia/i;
   function parseNum(v) { if (v == null) return NaN; return parseFloat(String(v).replace(/\s/g, '').replace(',', '.')); }
@@ -579,7 +578,7 @@ const Core = (() => {
     rows.forEach(r => r.id = DAY_TOTAL.has(r.type) ? `${r.type}|${r.start}` : `${r.type}|${r.start}|${r.end}`);
     return { rows, rejected };
   }
-  const DAY_TOTAL = new Set(['passi', 'energia']);
+  const DAY_TOTAL = new Set(['passi', 'energia', 'riposo']);
   function dailyHealth(samples) { // aggregati per giorno (Roma)
     const by = {};
     // dati vecchi: stesso totale giornaliero importato più volte → tieni solo quello con la fine più recente
@@ -596,7 +595,7 @@ const Core = (() => {
       out[t] = {};
       for (const d in by[t]) {
         const o = by[t][d];
-        out[t][d] = t === 'passi' || t === 'sonno' || t === 'energia' ? o.sum : t === 'respiro' ? o.max : t === 'peso' ? o.last : o.sum / o.n;
+        out[t][d] = t === 'passi' || t === 'sonno' || t === 'energia' || t === 'riposo' ? o.sum : t === 'respiro' ? o.max : t === 'peso' || t === 'vita' ? o.last : o.sum / o.n;
       }
     }
     return out;
@@ -1143,7 +1142,9 @@ const Core = (() => {
     [/pasta|spaghett|penne|fusill/, '🍝'], [/riso|risott/, '🍚'], [/patat/, '🥔'], [/legum|cec[ei]|lenticch|fagiol|piselli/, '🫘'], [/carot/, '🥕'], [/insalat|lattug|rucol|spinac|verdur|zucchin|finocch|broccol|pomodor/, '🥗'], [/olio|oliv/, '🫒'], [/pizza/, '🍕'], [/miele|marmellat|zucchero/, '🍯']];
   function foodIcon(n) { const x = String(n || '').toLowerCase(); for (const [re, ic] of FOOD_ICONS) if (re.test(x)) return ic; return '🍽️'; }
   const UNIT_W = { pz: ['pezzo', 'pezzi'], cc: ['cucchiaino', 'cucchiaini'], cu: ['cucchiaio', 'cucchiai'], fe: ['fetta', 'fette'], ta: ['tazza', 'tazze'], va: ['vasetto', 'vasetti'], pi: ['piatto', 'piatti'], ci: ['ciotola', 'ciotole'], bi: ['bicchiere', 'bicchieri'], ma: ['manciata', 'manciate'] };
-  function freeLabel(f) { const w = UNIT_W[f.unit]; return f.ev ? `×${f.qty}` : f.unit === 'por' ? `×${f.qty} (${f.g} g)` : w ? `${String(f.qty).replace('.', ',')} ${f.qty === 1 ? w[0] : w[1]}${f.pw ? ` da ${String(f.pw).replace('.', ',')} g` : ''} (${String(f.g).replace('.', ',')} g)` : `${f.g} g`; }
+  // mezzi scritti per esteso: 0,5 → "mezzo pezzo", 1,5 → "1 pezzo e mezzo"
+  function halfQ(q, w) { const fem = /^(fett|tazz|manciat|ciotol)/.test(w[0]); const mz = fem ? 'mezza' : 'mezzo'; if (q === 0.5) return `${mz} ${w[0]}`; if (q % 1 === 0.5) return `${Math.floor(q)} ${Math.floor(q) === 1 ? w[0] : w[1]} e ${mz}`; return `${String(q).replace('.', ',')} ${q === 1 ? w[0] : w[1]}`; }
+  function freeLabel(f) { const w = UNIT_W[f.unit]; return f.ev ? `×${f.qty}` : f.unit === 'por' ? `×${f.qty} (${f.g} g)` : w ? `${halfQ(f.qty, w)}${f.pw ? ` da ${String(f.pw).replace('.', ',')} g` : ''} (${String(f.g).replace('.', ',')} g)` : `${f.g} g`; }
   function dayTotals(plan, log, byId, skipKey = null) { // nel piatto oggi: ricette scelte + cibi segnati (skipKey = pasto da escludere)
     let k = 0, p = 0, s = 0, na = 0, z = 0, meals = 0, noS = 0, noN = 0, noZ = 0; const all = plan.items.filter(x => x.kind === 'meal');
     const add = v => { k += v.k || 0; p += v.p || 0; if (v.s == null) noS++; else s += v.s; if (v.na == null) noN++; else na += v.na; if (v.z == null) noZ++; else z += v.z; };
@@ -1203,6 +1204,23 @@ const Core = (() => {
     return { r, warn };
   }
 
+  // zuccheri stimati dalle dosi (g per 100 g, valori medi) e dosi P1/P2 per le ricette incollate
+  const SUGAR_100 = [[/latte/, 5], [/yogurt/, 3.5], [/avena/, 1], [/mela/, 10.3], [/pera/, 9.5], [/banana/, 15], [/frutti di bosco/, 6], [/noc[ei]|mandorl/, 3.5], [/miele/, 80], [/marmellat|confettur/, 50], [/zucchero/, 100],
+    [/fette biscottate/, 6], [/pane/, 3], [/fiocchi di latte|ricotta/, 3], [/piadina/, 2.5], [/rucola|insalat|lattug/, 1.5], [/pomodor|passata|sugo/, 3.8], [/carot/, 7.5], [/cavolfiore|broccol/, 2.3], [/mozzarella/, 1],
+    [/ceci|fagioli|lenticchie|piselli/, 1.5], [/finocchio/, 3], [/cous cous/, 1], [/verdur|zucchin|melanzan|peperon/, 3], [/spinaci/, 0.4], [/pasta/, 2.5], [/farro|orzo|quinoa/, 1], [/patat/, 0.8], [/cipoll/, 5.5], [/riso/, 0.3],
+    [/album|uov|tonno|sgombr|gamber|pollo|tacchino|manzo|vitello|carne|salmone|merluzz|pesce|olio|grana|parmig|burro/, 0]];
+  const gramsOf = l => { const m = String(l).match(/(\d+(?:[.,]\d+)?)(?:\s*[–-]\s*(\d+(?:[.,]\d+)?))?\s*(?:g|ml)\b/i); if (!m) return null; const a = parseFloat(m[1].replace(',', '.')), b = m[2] ? parseFloat(m[2].replace(',', '.')) : a; return (a + b) / 2; };
+  function estSugar(dosi) {
+    let z = 0, any = false;
+    for (const l of dosi || []) { const line = Array.isArray(l) ? l[l.length - 1] : l; const g = gramsOf(line); if (g == null) continue; const hit = SUGAR_100.find(([re]) => re.test(String(line).toLowerCase())); if (!hit) continue; any = true; z += g * hit[1] / 100; }
+    return any ? Math.round(z) : null;
+  }
+  const CEREAL = /riso|pasta|farro|orzo|cous ?cous|quinoa|bulgur|pane|piadina|patat|gnocchi/i;
+  function scaleLine(l, dg) { // cambia i grammi della riga dei cereali di dg grammi (sul primo numero), in proporzione
+    const g0 = gramsOf(l); if (!g0) return null; const f = Math.max(0.3, (g0 + dg) / g0);
+    return String(l).replace(/(\d+(?:[.,]\d+)?)(\s*[–-]\s*(\d+(?:[.,]\d+)?))?(\s*(?:g|ml)\b)/gi, (m, a, r, b, u) => { const q = v => String(Math.max(5, Math.round(parseFloat(v.replace(',', '.')) * f / 5) * 5)); return q(a) + (r ? '–' + q(b) : '') + u; });
+  }
+
   // ricetta scritta come testo (da ChatGPT/Gemini, da Internet o da "Copia come testo") → oggetto per normRecipe
   // regole fisse: nome = prima riga · "590 kcal · 42 g proteine" · saturi/sale/zuccheri · INGREDIENTI · COME SI FA
   function parseRecipeText(txt, pantry) {
@@ -1227,7 +1245,7 @@ const Core = (() => {
     else if (/\bP[12]\b|pranzo|cena|pasto/i.test(info)) o.m = 'P';
     else o.m = v.k && v.k < 300 ? 'SP' : 'P';
     if (o.m === 'P' && p1 && p2) { const a = kp(p1), b = kp(p2); o.k = [a.k, b.k]; o.p = [a.p, b.p]; }
-    else if (o.m === 'P' && v.k) { const isP1 = Math.abs(v.k - 600) < Math.abs(v.k - 550); o.k = isP1 ? [v.k, v.k - 70] : [v.k + 70, v.k]; o.p = isP1 ? [v.p, v.p != null ? v.p - 2 : null] : [v.p != null ? v.p + 2 : null, v.p]; }
+    else if (o.m === 'P' && v.k) { const isP1 = Math.abs(v.k - 600) < Math.abs(v.k - 550); o._p1 = isP1; o.k = isP1 ? [v.k, v.k - 70] : [v.k + 70, v.k]; o.p = isP1 ? [v.p, v.p != null ? v.p - 2 : null] : [v.p != null ? v.p + 2 : null, v.p]; }
     else { o.k = v.k; o.p = v.p; }
     // tempo e tipo
     const mm = info.match(/(\d{1,3})\s*(?:'|’|min)/i); if (mm) o.min = +mm[1];
@@ -1241,6 +1259,12 @@ const Core = (() => {
     const eg = ingTxt.match(/(\d)\s*uov[ao]/); if (eg) o.uova = +eg[1]; else if (/\buovo\b/.test(ingTxt)) o.uova = 1;
     if (/pesce|salmone|tonno|merluzzo|sgombro|gamber|orata|branzino|nasello|sardin|alici|acciugh|cozze|vongol|calamar|polpo|seppi/.test(ingTxt)) o.pesce = 1;
     o.ing = (pantry || []).filter(x => { const id = String(x.id).toLowerCase(); const st = id.length > 5 ? id.slice(0, -1) : id; return id === 'uova' ? /\buov[ao]\b/.test(ingTxt) : new RegExp('\\b' + st).test(ingTxt); }).map(x => [x.id]);
+    if (o.z == null) { const ez = estSugar(o.dosi); if (ez != null) { o.z = ez; o.zEst = 1; } } // zuccheri stimati dalle dosi
+    if (o.m === 'P' && !(p1 && p2) && o.dosi.length) { // la riga dei cereali in due versioni: P1 con 20 g in più di cereali crudi, P2 con 20 g in meno
+      const i = [/riso|pasta|farro|orzo|cous ?cous|quinoa|bulgur|gnocchi/i, /pane|piadina/i, /patat/i].map(re => o.dosi.findIndex(l => re.test(l) && gramsOf(l))).find(x => x >= 0) ?? -1; /* prima i cereali veri */ const isP1 = !!o._p1;
+      if (i >= 0) { const l = o.dosi[i]; const p2l = isP1 ? scaleLine(l, -20) : l, p1l = isP1 ? l : scaleLine(l, 20); if (p1l && p2l && p1l !== p2l) o.dosi[i] = [p1l, p2l]; }
+    }
+    delete o._p1;
     const miss = []; if (!o.k || (Array.isArray(o.k) && !o.k[1])) miss.push('kcal'); if (!o.p || (Array.isArray(o.p) && !o.p[1])) miss.push('proteine');
     if (miss.length) return { err: `"${o.n}": mancano ${miss.join(' e ')}. Aggiungi sotto il nome una riga tipo "590 kcal · 42 g proteine".` };
     return { o };
@@ -1273,7 +1297,8 @@ const Core = (() => {
     if (/avena|muesli|granola/.test(x)) return `${r(g / 10)} cucchiai`;
     if (/pane|piadin/.test(x)) return half(g / 30, 'fetta', 'fette', true);
     if (/grana|parmig/.test(x)) return `${r(g / 5)} cucchiai grattugiati`;
-    if (/insalat|verdur|zucchin|carot|finocch|broccol|spinac|pomodor|peperon/.test(x)) return half(g / 150, 'pugno', 'pugni');
+    if (/carot/.test(x)) return half(g / 100, 'carota media', 'carote medie', true);
+    if (/insalat|verdur|zucchin|finocch|broccol|spinac|pomodor|peperon/.test(x)) return half(g / 150, 'pugno', 'pugni');
     return '';
   }
 
@@ -1358,7 +1383,7 @@ const Core = (() => {
     return res;
   }
 
-  return { SNACK_BASE, spoonG, fitDose, EYE_MOD, eyeMeasure, parseRecipeText, gymSleepMove, gymElig, SLEEP_MIN, Z_WARN, Z_MAX, EX_AREAS, EXAMS, examLatest, consev, excessTips, proteinAdvice, foodIcon, mealQuota, suggestFoods, parseFoods, parseLabel, unitCode, pieceW, PIECE_OPT, eatenTotals, OUT, budget, offTrack, seeded, rebalance, ALC, adjustPlan, weekAlcohol, aerobicDays, SAT_WARN, SAT_MAX, SALT_MAX, UNITS, portion, freeLabel, dayTotals, RECIPES, PANTRY, PANTRY_CATS, STAPLES, TAG, EGG_MAX, FISH_MIN, recGroup, recVals, recDosi, mealCtx, recFits, weekCounts, pickRecipe, pantryMatch, normRecipe, nextGym,TZ, VERSION, SCHEMA, romeParts, romeToUTC, addDays, dow, mondayOf, diffDays, todayRome, nowMinRome, hhmm, WD, WDL, MESI, dateLabel, holidayOf, easter, parseICS, classify, shiftsFromICS, diffShifts, makeResolver, TYPE_INFO, MOD, GYM, GYM_RULE, gymSchedule, planDay, prepTomorrow, H_TYPES, parseHealth, dailyHealth, DAY_TOTAL, encryptBackup, decryptBackup };
+  return { estSugar, scaleLine, SNACK_BASE, spoonG, fitDose, EYE_MOD, eyeMeasure, parseRecipeText, gymSleepMove, gymElig, SLEEP_MIN, Z_WARN, Z_MAX, EX_AREAS, EXAMS, examLatest, consev, excessTips, proteinAdvice, foodIcon, mealQuota, suggestFoods, parseFoods, parseLabel, unitCode, pieceW, PIECE_OPT, eatenTotals, OUT, budget, offTrack, seeded, rebalance, ALC, adjustPlan, weekAlcohol, aerobicDays, SAT_WARN, SAT_MAX, SALT_MAX, UNITS, portion, freeLabel, dayTotals, RECIPES, PANTRY, PANTRY_CATS, STAPLES, TAG, EGG_MAX, FISH_MIN, recGroup, recVals, recDosi, mealCtx, recFits, weekCounts, pickRecipe, pantryMatch, normRecipe, nextGym,TZ, VERSION, SCHEMA, romeParts, romeToUTC, addDays, dow, mondayOf, diffDays, todayRome, nowMinRome, hhmm, WD, WDL, MESI, dateLabel, holidayOf, easter, parseICS, classify, shiftsFromICS, diffShifts, makeResolver, TYPE_INFO, MOD, GYM, GYM_RULE, gymSchedule, planDay, prepTomorrow, H_TYPES, parseHealth, dailyHealth, DAY_TOTAL, encryptBackup, decryptBackup };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
 /* ===== fine core ===== */
@@ -1452,6 +1477,12 @@ if (typeof module !== 'undefined') module.exports = Core;
     const nxtAdj = C.adjustPlan(nxt, S.logs.get(d1), S.logs.get(ds), nxt2.wake); const wIt = nxtAdj.items.find(x => x.kind === 'wake');
     const nWake = wIt ? wIt.t : nxt.wake, early = nxt.wake != null && nWake < nxt.wake ? nxt.wake - nWake : 0;
     const P = C.adjustPlan(raw, S.logs.get(ds), S.logs.get(C.addDays(ds, -1)), nWake, early);
+    { const today = C.todayRome(), en = EXAM_NEXT(), dd = C.diffDays(ds, en);
+      if (ds === today && measureNext() <= today) P.checks.push('⚖️ peso e vita oggi (Salute)');
+      if (dd === 1) P.notes.unshift(`Domani prelievo (${dIt(en)}): dopo cena solo acqua, a digiuno da 10–12 ore`);
+      if (dd === 0) P.notes.unshift('Oggi prelievo: a digiuno, solo acqua · colazione dopo il prelievo');
+      if (ds === today && dd >= 2 && dd <= 14) P.checks.push(`🩸 prelievo tra ${dd} giorni`);
+      if (ds === today && dd < 0 && !(S.set.exams || []).some(e => e.d >= en)) P.checks.push('🩸 prelievo fatto? inserisci gli esami (Salute)'); }
     const hh = h => String(Math.round(h * 10) / 10).replace('.', ','); const dw = d => C.dateLabel(d).split(' ')[0];
     const mv = gymMoves.moved[ds], lt = gymMoves.light[ds];
     if (mv && mv.to) P.notes.unshift(`Dormito ${hh(mv.h)} ore: la palestra ${gymMap[mv.to]} si sposta a ${dw(mv.to)}, quando sarai più riposato`);
@@ -1531,7 +1562,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     const gyms = Object.keys(gymMap).filter(d => d.startsWith(S.month)).length;
     let h = header('Calendario', `${C.MESI[m - 1]} ${y}`, `<div class="row" style="gap:6px"><button class="btn sec" data-act="month" data-m="${prevM}" aria-label="Mese prima">‹</button><button class="btn sec" data-act="month" data-m="${nextM}" aria-label="Mese dopo">›</button></div>`);
     h += `<div class="card"><div class="cal">${C.WD.map(w => `<div class="h">${w[0]}</div>`).join('')}${cells}</div>
-      <div class="legend" style="margin-top:10px"><span><i style="background:#B45309"></i>07–15</span><span><i style="background:#1D4ED8"></i>15–23</span><span><i style="background:#4B5060"></i>17–01</span><span><i style="background:#312E81"></i>notte</span><span><i style="background:#C4B5FD"></i>smonto</span><span><i style="background:#fff;box-shadow:inset 0 0 0 2px #0F766E"></i>riposo</span><span><i style="background:#FB923C;border-radius:5px"></i>palestra</span><span><i style="background:#6D28D9;border-radius:5px"></i>festa o modifica</span></div></div>`;
+      <div class="legend" style="margin-top:10px"><span><i style="background:#B45309"></i>07–15</span><span><i style="background:#1D4ED8"></i>15–23</span><span><i style="background:#4B5060"></i>17–01</span><span><i style="background:#312E81"></i>notte</span><span><i style="background:#C4B5FD"></i>smonto</span><span><i style="background:#fff;box-shadow:inset 0 0 0 2px #0F766E"></i>riposo</span><span><i style="background:#FB923C;border-radius:5px"></i>palestra: A o B = quale seduta (esercizi in Oggi)</span><span><i style="background:#6D28D9;border-radius:5px"></i>festa o modifica</span></div></div>`;
     h += `<div class="grid3" style="margin-bottom:12px">${[['07', cnt['07'] || 0, '#B45309'], ['15–23', cnt['15'] || 0, '#1D4ED8'], ['17–01', cnt['17'] || 0, '#4B5060'], ['notti', cnt.N || 0, '#312E81'], ['riposo', (cnt.R || 0) + (cnt.S || 0), '#0F766E'], ['palestra', gyms, '#EA580C']].map(([l, n, c]) => `<div class="card" style="margin:0;text-align:center;padding:10px"><div class="big" style="font-size:22px;color:${c}">${n}</div><div class="small mute">${l}</div></div>`).join('')}</div>`;
     h += `<div class="card"><h2>Importa i turni</h2><p class="small mute" style="margin:6px 0 10px">Il file ICS che generi dal cartellone. Il turno si riconosce dall'<b>ora di inizio</b>, non dal titolo. Prima di salvare vedi cosa cambia.</p><label class="btn full or" style="display:flex;align-items:center;justify-content:center">Scegli il file ICS<input type="file" accept=".ics,text/calendar" data-act="icsfile" hidden></label></div>`;
     if (S.imports.length) h += `<div class="card"><div class="kick">Ultime importazioni</div><table style="margin-top:6px"><tr><th>Quando</th><th>Periodo</th><th>Turni</th><th>Avvisi</th></tr>${S.imports.slice(0, 5).map(i => `<tr><td>${new Date(i.at).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td><td>${i.from} → ${i.to}</td><td>${i.count} (+${i.added} −${i.removed} ~${i.changed})</td><td>${i.warnings.length}</td></tr>`).join('')}</table></div>`;
@@ -2131,16 +2162,16 @@ if (typeof module !== 'undefined') module.exports = Core;
   }
   function vSalute() {
     const today = C.todayRome(); const days = [...Array(14)].map((_, i) => C.addDays(today, i - 13));
-    let h = header('Salute', 'Esami e ultimi 14 giorni') + consevCard() + examsCard();
+    let h = header('Salute', 'Esami, misure e ultimi 14 giorni') + consevCard() + examsCard() + misureCard();
     if (!S.health.length) return h + `<div class="card"><p style="margin:0">Ancora nessun dato da Salute. Usa <b>Registra → Incolla da Salute</b>.</p></div>` + saluteNext();
     const resp = daily.respiro || {}; const last7 = days.slice(7).map(d => resp[d]).filter(v => v != null); const high = last7.filter(v => v > 20).length;
     if (high >= 3) h += `<div class="warn"><b>Respiri notturni sopra 20 in ${high} delle ultime notti.</b> È il dato da portare al medico con la polisonnografia.</div>`;
-    const rows = [['sonno', '#312E81', 7, 9, v => v.toFixed(1) + ' h'], ['respiro', '#6D28D9', 12, 20, v => Math.round(v)], ['fc_riposo', '#C2410C', 50, 80, v => Math.round(v)], ['peso', '#15171C', null, null, v => v.toFixed(1) + ' kg'], ['passi', '#0F766E', null, null, v => Math.round(v).toLocaleString('it-IT')], ['pa_sis', '#9A3412', 90, 139, v => Math.round(v)], ['pa_dia', '#9A3412', 60, 89, v => Math.round(v)], ['energia', '#8A8F99', null, null, v => Math.round(v)]];
+    const rows = [['sonno', '#312E81', 7, 9, v => v.toFixed(1) + ' h'], ['respiro', '#6D28D9', 12, 20, v => Math.round(v)], ['fc_riposo', '#C2410C', 50, 80, v => Math.round(v)], ['peso', '#15171C', null, null, v => v.toFixed(1) + ' kg'], ['vita', '#15171C', null, null, v => v.toFixed(1) + ' cm'], ['passi', '#0F766E', null, null, v => Math.round(v).toLocaleString('it-IT')], ['pa_sis', '#9A3412', 90, 139, v => Math.round(v)], ['pa_dia', '#9A3412', 60, 89, v => Math.round(v)], ['energia', '#8A8F99', null, null, v => Math.round(v)]];
     h += `<div class="card"><table><tr><th>Dato</th><th>Ultimo</th><th>Andamento</th><th>Affid.</th></tr>${rows.filter(([t]) => daily[t]).map(([t, c, lo, hi, f]) => { const vals = days.map(d => daily[t][d] ?? null); const lastD = Object.keys(daily[t]).sort().pop(); return `<tr><td><b>${C.H_TYPES[t].n}</b><br><span class="small mute">${C.H_TYPES[t].u}</span></td><td><b>${f(daily[t][lastD])}</b><br><span class="small mute">${lastD.slice(8)}/${lastD.slice(5, 7)}</span></td><td>${spark(vals, c, lo, hi)}</td><td><span class="pill" style="background:${C.H_TYPES[t].rel === 'indicativa' ? '#FFF0E8' : '#EEF3FF'}">${C.H_TYPES[t].rel}</span></td></tr>`; }).join('')}</table>
       <p class="small mute" style="margin:8px 0 0">Fascia azzurra = zona di riferimento. Conta l'andamento di settimane, non il singolo giorno. Le calorie attive sono solo indicative.</p></div>`;
     return h + saluteNext();
   }
-  const saluteNext = () => `<div class="card"><div class="kick">In arrivo</div><div class="small" style="margin-top:6px">F2 Misure e semaforo (peso, vita, pressione dal comando rapido) · Prescrizioni</div></div>`;
+  const saluteNext = () => `<div class="card"><div class="kick">In arrivo</div><div class="small" style="margin-top:6px">Comando rapido: peso, vita, pressione e calorie da Salute · bilancio calorie · Prescrizioni</div></div>`;
   const dIt = d => new Date(d + 'T12:00:00').toLocaleDateString('it-IT');
   const vIt = v => String(Math.round(v * 100) / 100).replace('.', ',');
   const ST3 = { ok: ['ok', 'nella norma'], att: ['warn', 'un po\' alto'], alto: ['over', 'alto'] };
@@ -2152,6 +2183,22 @@ if (typeof module !== 'undefined') module.exports = Core;
       ${cv.rules.map(r => `<div class="row" style="gap:8px;align-items:flex-start;margin-top:10px">${stBadge(ST3[r.st][0], 18) || '<span style="width:18px;flex:none"></span>'}<div class="small"><b>${esc(r.n)} · ${r.mode === 'EV' ? 'Evoluzione' : 'Conservazione'}</b>${cv.areas[r.a].old ? ' <span class="mute">(esame di più di un anno fa)</span>' : ''}<br>${esc(r.txt)}</div></div>`).join('')}
       <p class="small mute" style="margin:10px 0 0">Regole fisse con soglie di riferimento generali, non una diagnosi: decide il medico. I massimi del cardiologo (sale ${cv.lim.naM} g, saturi ${cv.lim.satM} g) non cambiano mai.</p></div>`;
   }
+  // ---------- peso e vita: ogni 3 settimane, nell'app o da Salute (vale il dato più recente) ----------
+  const lastOf = t => { const d = daily[t] || {}; const k = Object.keys(d).sort().pop(); return k ? { d: k, v: d[k] } : null; };
+  function measureNext() { const lp = lastOf('peso'), lv = lastOf('vita'); if (!lp || !lv) return C.todayRome(); return C.addDays([lp.d, lv.d].sort()[0], 21); }
+  const EXAM_NEXT = () => S.set.examNext || '2027-03-04';
+  function misureCard() {
+    const lp = lastOf('peso'), lv = lastOf('vita'), nx = measureNext(), today = C.todayRome(), due = nx <= today;
+    const prevP = (() => { const d = daily.peso || {}; const ks = Object.keys(d).sort(); return ks.length > 1 ? d[ks[ks.length - 2]] : null; })();
+    const arrow = (v, pv, u) => pv == null ? '' : ` <span class="mute">${v > pv ? '↑' : v < pv ? '↓' : '='} da ${vIt(pv)} ${u}</span>`;
+    return `<div class="card"><h2 style="margin:0">⚖️ Peso e vita</h2>
+      <p class="small mute" style="margin:4px 0 8px">Ogni 3 settimane, al mattino a digiuno dopo il bagno. Puoi scriverli qui o in Salute: vale il dato più recente.</p>
+      <div class="grid2"><div class="small">Peso<br><b style="font-size:18px">${lp ? vIt(lp.v) + ' kg' : '—'}</b>${lp ? arrow(lp.v, prevP, 'kg') + `<br><span class="mute">${dIt(lp.d)}</span>` : ''}</div>
+      <div class="small">Giro vita<br><b style="font-size:18px">${lv ? vIt(lv.v) + ' cm' : '—'}</b>${lv ? `<br><span class="mute">${dIt(lv.d)}</span>` : ''}</div></div>
+      <div class="small" style="margin-top:8px;${due ? 'color:#9A3412;font-weight:700' : ''}">${due ? '⏰ Tocca a oggi' : `Prossima misura: ${dIt(nx)}`}</div>
+      <div class="grid2" style="margin-top:8px"><label class="small mute">peso kg<input type="text" inputmode="decimal" id="msP" placeholder="es. 84,6"></label><label class="small mute">vita cm<input type="text" inputmode="decimal" id="msV" placeholder="es. 98"></label></div>
+      <button class="btn or full" data-act="misureSave" style="margin-top:8px">Salva peso e vita</button></div>`;
+  }
   function examsCard() {
     const cv = CV(); const L = Object.values(cv.L); const list = (S.set.exams || []).slice().sort((a, b) => a.d < b.d ? 1 : -1);
     const arrow = x => { if (!x.prev) return ''; const dlt = x.v - x.prev.v; return dlt === 0 ? ' <span class="mute">=</span>' : ` <span class="mute">${dlt > 0 ? '↑' : '↓'} da ${vIt(x.prev.v)}</span>`; };
@@ -2159,7 +2206,9 @@ if (typeof module !== 'undefined') module.exports = Core;
       ${L.length ? `<table style="margin-top:8px"><tr><th>Esame</th><th>Ultimo</th><th>Stato</th></tr>${L.map(x => `<tr><td><b>${esc(x.n)}</b><br><span class="small mute">riferimento: ${esc(x.ref)}</span></td><td><b>${vIt(x.v)}</b> <span class="small mute">${esc(x.u)}</span>${arrow(x)}<br><span class="small mute">${dIt(x.d)}</span></td><td><span style="display:flex;gap:4px;align-items:center">${stBadge(ST3[x.st][0], 16)}<span class="small">${ST3[x.st][1]}</span></span></td></tr>`).join('')}</table>` : '<p class="small mute">Nessun esame.</p>'}
       <div class="kick" style="margin-top:12px">Referti inseriti</div>
       ${list.map(e => `<button data-act="examEdit" data-id="${esc(e.id)}" style="all:unset;display:block;cursor:pointer;margin-top:8px;font-size:14px;line-height:1.4"><b>${dIt(e.d)}</b> · ${Object.keys(e.v).length} ${Object.keys(e.v).length === 1 ? 'valore' : 'valori'} <span style="color:#B5461F">✎</span><br><span class="small mute">${esc(e.note || '')}</span></button>`).join('') || '<p class="small mute">Nessuno.</p>'}
-      <p class="small mute" style="margin:10px 0 0">↑↓ = confronto con l'esame precedente. Scrivi solo i valori che hai: gli altri restano vuoti.</p></div>`;
+      <p class="small mute" style="margin:10px 0 0">↑↓ = confronto con l'esame precedente. Scrivi solo i valori che hai: gli altri restano vuoti.</p>
+      <div class="row" style="gap:8px;align-items:flex-end;margin-top:10px"><label class="small mute" style="flex:1">🩸 Prossimo prelievo<input type="date" id="exNext" value="${EXAM_NEXT()}"></label><button class="btn sec" data-act="examNextSave">Salva</button></div>
+      <p class="small mute" style="margin:6px 0 0">Di solito una volta all'anno; 3–6 mesi dopo un cambio di alimentazione. Decide il medico. L'app te lo ricorda 2 settimane prima.</p></div>`;
   }
   function examModal(id) {
     const e = (S.set.exams || []).find(x => x.id === id) || { id: null, d: C.todayRome(), v: {}, note: '' };
@@ -2334,6 +2383,16 @@ if (typeof module !== 'undefined') module.exports = Core;
       await put('daylogs', l); render(true); return toast('Imprevisto annullato');
     }
     if (a === 'notesToggle') { await setSetting('notesOpen', !S.set.notesOpen); return render(true); }
+    if (a === 'misureSave') {
+      const pv = nf($('#msP').value), vv = nf($('#msV').value); const ts = Date.now(); const arr = [];
+      if ($('#msP').value.trim() && !(pv >= 30 && pv <= 300)) return toast('Peso non valido');
+      if ($('#msV').value.trim() && !(vv >= 40 && vv <= 200)) return toast('Giro vita non valido');
+      if (pv) arr.push({ id: `app|peso|${ts}`, type: 'peso', value: pv, start: ts, end: ts, raw: 'inserito nell\'app' });
+      if (vv) arr.push({ id: `app|vita|${ts}`, type: 'vita', value: vv, start: ts, end: ts, raw: 'inserito nell\'app' });
+      if (!arr.length) return toast('Scrivi almeno un valore');
+      await bulk('health', arr, []); await load(); render(true); return toast('Salvato · prossima misura tra 3 settimane');
+    }
+    if (a === 'examNextSave') { const v = $('#exNext').value; if (!v) return toast('Manca la data'); await setSetting('examNext', v); render(true); return toast(`Prossimo prelievo: ${dIt(v)}`); }
     // esami e CONSEV
     if (a === 'examNew') return examModal(null);
     if (a === 'examEdit') return examModal(t.dataset.id);
@@ -2345,7 +2404,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       if (bad) return toast(`Valore non valido: ${C.EXAMS.find(x => x.k === bad).n}`);
       if (!Object.keys(v).length) return toast('Scrivi almeno un valore');
       const list = (S.set.exams || []).filter(x => x.id !== t.dataset.id); list.push({ id: t.dataset.id || 'e' + Date.now(), d, v, note: $('#exNote').value.trim() });
-      await setSetting('exams', list); closeModal(); render(true); return toast('Esami salvati · CONSEV aggiornato');
+      await setSetting('exams', list); if (d >= EXAM_NEXT()) await setSetting('examNext', C.addDays(d, 365)); closeModal(); render(true); return toast('Esami salvati · CONSEV aggiornato');
     }
     if (a === 'examDel') { await setSetting('exams', (S.set.exams || []).filter(x => x.id !== t.dataset.id)); closeModal(); render(true); return toast('Esami cancellati'); }
     // pasto libero
