@@ -52,6 +52,11 @@ h2{margin:0;font-size:18px}
 .ticks{position:relative;height:14px;font-size:10px;color:var(--mute)}
 .ticks span{position:absolute;transform:translateX(-50%)}
 .item{display:flex;gap:10px;align-items:stretch}
+.item.now .box{box-shadow:0 0 0 4px #15171C;}.item.now .t{font-size:18px;font-weight:900}
+.nowtag{display:inline-block;background:#15171C;color:#fff;font-size:12px;font-weight:900;letter-spacing:.08em;border-radius:6px;padding:2px 8px;margin-bottom:4px}
+.thentag{display:inline-block;border:2px solid #15171C;font-size:11px;font-weight:800;letter-spacing:.06em;border-radius:6px;padding:1px 6px;margin-bottom:4px}
+.item.past .box{opacity:.55}.item.past .t{opacity:.55}
+.nowline{display:flex;align-items:center;gap:8px;margin:2px 0;font-size:12px;font-weight:800;color:#15171C}.nowline::before,.nowline::after{content:'';flex:1;border-top:2px dashed #15171C}
 .item .t{width:48px;flex:none;font-weight:800;font-size:15px;padding-top:12px;font-variant-numeric:tabular-nums}
 .item .bar{width:4px;flex:none;border-radius:2px}
 .item .tbtn{border:0;background:none;text-align:left;color:inherit;padding-left:0;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start}.item .tdot{font-size:13px;color:#9CA0A8;line-height:1;margin-top:2px}
@@ -119,7 +124,7 @@ a{color:var(--bl)}
    ============================================================ */
 const Core = (() => {
   const TZ = 'Europe/Rome';
-  const VERSION = 'F1 · 1.9.22';
+  const VERSION = 'F1 · 1.9.24';
   const SCHEMA = 1;
 
   // ---------- date e fuso orario ----------
@@ -1071,6 +1076,7 @@ const Core = (() => {
       const g = +f.g, k = +f.k, pr = +f.p || 0; if (!(g > 0) || !(k > 0) || k / g > 9.2 || pr / k < 0.075) continue;
       const fish = !!(f.pesce || isFish(f.n)); const pg = pr / g, kg = k / g;
       const host = fish || /pollo|tacchino|manzo|vitello|bresaol|bocconcin/i.test(f.n) ? (main || snack) : (snack || main); if (!host) continue;
+      if ((host.mod === 'COL' || host.t < 720) && !['P1', 'P2'].includes(host.mod) && MORNING_NO.test(String(f.n).toLowerCase())) continue; // al mattino niente pollo o pesce
       const share = Math.min(gap, host === main ? 30 : 18); // a cena un secondo, fuori pasto un rinforzo
       const grams = Math.min(share / pg, 250); let unit = f.unit || 'g', pw = f.pw, qty;
       if (unit !== 'g' && unit !== 'por' && UNITS.some(u => u[0] === unit) && pieceW(unit, pw) > 0) qty = Math.max(1, Math.round(grams / pieceW(unit, pw)));
@@ -1092,6 +1098,57 @@ const Core = (() => {
   // consigli per chiudere la quota del pasto con i cibi che hai già salvato
   // foods = elenco dei tuoi cibi {n,g,k,p,s,na,unit,qty,pw}; opt.hiSat / opt.hiSalt = giornata già alta di saturi o sale
   // se mancano proteine: solo cibi proteici, nella dose che copre le proteine; se così sfori le kcal, indica cosa togliere dal pasto
+  // ---------- AGGIUSTA IL PASTO: max 2 proposte pratiche (cucchiai, pezzi, noci, albumi), mai grammi ----------
+  const MORNING_NO = /pollo|tacchino|manzo|vitello|maiale|carne|bistecc|hamburger|salsicc|salmone|tonno|merluzz|nasello|pesce|orata|branzin|sgombr|gamber|prosciutt|bresaola|salam|speck|mortadell|ceci|lenticch|fagiol|piselli|pasta|riso|farro|orzo|cous|quinoa|polenta|pizza|verdur|broccol|cavol|finocch|zucchin|spinac|insalat|patat|minestr|pesto|sugo/;
+  function practUnit(n, f) { // unità pratica di un cibo: { w: grammi per unità, one, many }
+    const x = String(n || '').toLowerCase(), nm = String(n || '').replace(/^./, c => c.toLowerCase());
+    if (/porridge/.test(x)) return { w: 20, one: `cucchiaio di ${nm}`, many: `cucchiai di ${nm}` };
+    if (/album/.test(x)) return { w: 33, one: 'albume', many: 'albumi', note: ' (cotti)' };
+    if (/\buov[ao]\b/.test(x) && !/album/.test(x)) return { w: 55, one: 'uovo', many: 'uova' };
+    if (/noc[ei]\b|gherigl/.test(x)) return { w: 5, one: 'noce', many: 'noci' };
+    if (/mandorl/.test(x)) return { w: 1.2, one: 'mandorla', many: 'mandorle' };
+    if (/nocciol/.test(x)) return { w: 1.5, one: 'nocciola', many: 'nocciole' };
+    if (f && f.unit && !['g', 'ml', 'por'].includes(f.unit)) { const w = pieceW(f.unit, f.pw); const uw = UNIT_W[f.unit]; if (w > 0 && uw) return { w, one: `${uw[0]} di ${nm}`, many: `${uw[1]} di ${nm}`, half: w >= 50 }; }
+    if (/miele|marmellat|confettur|zucchero|crema spalmabile|nutella/.test(x)) return { w: 7, one: `cucchiaino di ${nm}`, many: `cucchiaini di ${nm}` };
+    if (/latte|kefir|bevanda/.test(x) && !/fiocchi/.test(x)) return { w: 200, one: `bicchiere di ${nm}`, many: `bicchieri di ${nm}` };
+    if (/pane|piadin|fette biscott/.test(x)) return { w: /biscott/.test(x) ? 8 : 30, one: `fetta di ${nm}`, many: `fette di ${nm}` };
+    const sp = spoonG(n); if (sp) return { w: sp[0], one: `cucchiaio di ${nm}`, many: `cucchiai di ${nm}` };
+    return null;
+  }
+  function adjustMeal(mod, mealT, list, foods, opt = {}) {
+    const q = mealQuota(mod, list); if (!q || !(list || []).length) return [];
+    const morning = mod === 'COL' || (mealT != null && mealT < 720 && ['SP', 'SPm', 'SL', 'PZ'].includes(mod));
+    const okHour = n => !(morning && MORNING_NO.test(String(n).toLowerCase()));
+    const per = f => ({ k: f.k / f.g, p: (f.p || 0) / f.g, z: f.z != null ? f.z / f.g : 0 });
+    const nTxt = (u, n) => `${n} ${n === 1 ? u.one : u.many}`;
+    const out = []; let dk = q.k - q.qk; const pGap = q.needP ? q.qp - q.p : 0;
+    const items = list.map((f, i) => ({ f, i, u: practUnit(f.n, f), r: per(f) })).filter(x => x.u && x.f.g > 0);
+    // 1) proteine che mancano: prima un cibo proteico già nel pasto, poi uno dei tuoi (in casa, adatto all'ora)
+    if (pGap > 3) {
+      let need = pGap; const cands = items.filter(x => x.r.p / x.r.k >= 0.075).sort((a, b) => b.r.p / b.r.k - a.r.p / a.r.k).map(x => ({ n: x.f.n, u: x.u, r: x.r, i: x.i }));
+      const inMeal = new Set(list.map(f => String(f.n).toLowerCase()));
+      for (const f of [...(foods || []).filter(f => f.home !== false).sort((a, b) => (b.uses || 0) - (a.uses || 0)), ...PROT_BASE]) {
+        if (!(f.g > 0) || !(f.k > 0) || inMeal.has(String(f.n).toLowerCase()) || !okHour(f.n)) continue; const r = per(f); if (r.p / r.k < 0.075) continue;
+        const u = practUnit(f.n, f); if (!u) continue; inMeal.add(String(f.n).toLowerCase()); cands.push({ n: f.n, u, r, base: f, extra: !(foods || []).some(x => x.n === f.n) });
+      }
+      const nIn = items.filter(x => x.r.p / x.r.k >= 0.075).length; const rest = cands.splice(nIn).sort((a, b) => (a.extra - b.extra) || (b.r.p / b.r.k - a.r.p / a.r.k)); cands.push(...rest); // fuori dal pasto: prima i tuoi, i più proteici
+      for (const c of cands) { if (out.length >= 2 || need <= 2) break; const pu = c.r.p * c.u.w; if (!(pu > 0.3)) continue;
+        const ku = c.r.k * c.u.w, allow = 60 - dk; if (ku > allow && c !== cands[cands.length - 1] && out.length === 0 && cands.some(o => o !== c && o.r.k * o.u.w <= allow)) continue; // troppo calorico: prova il prossimo
+        const max = c.u.w >= 150 ? 1 : c.u.w >= 30 ? 4 : 8; const n = Math.min(max, Math.max(1, Math.ceil(need / pu), 0), Math.max(1, Math.floor(allow / ku))); const gp = Math.round(n * pu), gk = Math.round(n * c.u.w * c.r.k);
+        out.push({ txt: `+${nTxt(c.u, n)}${c.u.note || ''}`, info: `+${gp} g proteine · +${gk} kcal${c.extra ? ' · se ce l\'hai' : ''}`, i: c.i, base: c.base, dg: n * c.u.w }); need -= gp; dk += gk;  if (dk > 30) break; } // se così sfori la quota, la seconda proposta è cosa togliere
+    }
+    // 2) zuccheri alti nella giornata: meno di ciò che ne porta di più in questo pasto
+    if (out.length < 2 && opt.zHigh) { const c = items.filter(x => x.r.z > 0.05).sort((a, b) => b.f.z - a.f.z)[0];
+      if (c) { const have = Math.floor(c.f.g / c.u.w); if (have >= 1) { const n = Math.min(have, Math.max(1, Math.round(c.f.z / 2 / (c.r.z * c.u.w)))); out.push({ txt: `${nTxt(c.u, n)} in meno`, info: `−${Math.round(n * c.u.w * c.r.z)} g zuccheri · −${Math.round(n * c.u.w * c.r.k)} kcal`, i: c.i, dg: -n * c.u.w }); dk -= Math.round(n * c.u.w * c.r.k); } } }
+    // 3) calorie oltre la quota: meno del cibo più calorico e meno proteico
+    if (out.length < 2 && dk > 30) { const pool = items.filter(x => !out.some(o => o.i === x.i) && x.f.g >= x.u.w * 0.99), pd = x => x.r.p / x.r.k; // a parità, togli il meno proteico
+      const c = pool.filter(x => x.f.k >= dk * 0.8).sort((a, b) => pd(a) - pd(b) || a.f.k - b.f.k)[0] || pool.sort((a, b) => b.f.k - a.f.k)[0];
+      if (c) { const ku = c.r.k * c.u.w, have = Math.floor(c.f.g / c.u.w + 0.01); const n = Math.min(have, Math.max(1, Math.round(dk / ku))); if (n >= 1) out.push({ txt: `${nTxt(c.u, n)} in meno`, info: `−${Math.round(n * ku)} kcal`, i: c.i, dg: -n * c.u.w }); } }
+    // 4) calorie che mancano (proteine a posto): un po' di più di ciò che stai già mangiando
+    if (out.length < 2 && !out.length && dk < -60) { const c = items.filter(x => okHour(x.f.n)).sort((a, b) => b.r.k * b.u.w - a.r.k * a.u.w)[0];
+      if (c) { const ku = c.r.k * c.u.w; const n = Math.min(c.u.w >= 30 ? 3 : 8, Math.max(1, Math.round(-dk / ku))); out.push({ txt: `+${nTxt(c.u, n)}`, info: `+${Math.round(n * ku)} kcal`, i: c.i, dg: n * c.u.w }); } }
+    return out.slice(0, 2);
+  }
   function suggestFoods(mod, list, foods, opt = {}) {
     const q = mealQuota(mod, list); if (!q || q.st === 'over' && !(q.needP && q.qp - q.p > 3)) return [];
     const mk = q.qk - q.k, mp = q.needP ? q.qp - q.p : 0; const pm = mp > 3; if (!pm && (q.st !== 'warn' || mk < 30)) return [];
@@ -1108,6 +1165,7 @@ const Core = (() => {
     const pool = (foods || []).filter(f => f.home !== false); const consider = (src, extra) => { // B) i cibi segnati 🚫 non si propongono
       for (const f of src) {
         const n = String(f.n || ''), key = n.toLowerCase(); if (!n || inMeal.has(key)) continue;
+        if (opt.morning && MORNING_NO.test(key)) continue; // al mattino niente carne, pesce, legumi o pasta
         if (['SL', 'SP', 'SPm', 'PZ', 'COL'].includes(mod) && /riso|pasta|farro|orzo|cous|quinoa|polenta|farina|macinat/.test(key) && !/cott|lessat/.test(key)) continue; // negli spuntini niente da cucinare
         const g = +f.g, k = +f.k, p = +f.p || 0; if (!(g > 0) || !(k > 0) || k / g > 9.2) continue;
         const sig = [Math.round(k / g * 100), Math.round(p / g * 100)].join('|'); if (seen.has(sig) || seen.has(key)) continue; seen.add(sig); seen.add(key); // doppioni
@@ -1314,11 +1372,14 @@ const Core = (() => {
     if (/latte|kefir|bevanda/.test(x)) return [15, 5];
     return null;
   }
+  const VEG_K = 60; // verdura libera (porzione 150–300 g): sotto 60 kcal, 4 g di proteine e 5 g di zuccheri per 100 g
   function fitDose(f, remK) {
     const g = +f.g, k = +f.k; if (!(g > 0) || !(k > 0)) return null;
     if (!(remK > 0)) return { full: true };
+    if (k / g * 100 < VEG_K && (+f.p || 0) / g * 100 < 4 && f.z != null && f.z !== '' && +f.z / g * 100 < 5 && !/latte|yogurt|kefir|bevanda|succo|brodo|albume/i.test(f.n || '')) return { veg: true }; /* verdura: poche kcal, poche proteine, pochi zuccheri → libera */
     let grams = remK * g / k; grams = grams >= 20 ? Math.round(grams / 5) * 5 : Math.round(grams);
-    const sp = spoonG(f.n), out = { g: grams, k: Math.round(grams * k / g), p: Math.round(grams * (+f.p || 0) / g * 10) / 10 };
+    let cap = 0; if (+f.por > 0) { const mx = Math.round(f.por * 1.5 / 5) * 5; if (grams > mx) { grams = mx; cap = f.por; } } /* tetto: 1 porzione e mezza */
+    const sp = spoonG(f.n), out = { g: grams, k: Math.round(grams * k / g), p: Math.round(grams * (+f.p || 0) / g * 10) / 10, cap };
     if (sp) { out.big = Math.max(1, Math.round(grams / sp[0])); out.small = Math.max(1, Math.round(grams / sp[1])); }
     else { const pw = pieceW(f.unit, f.pw); if (pw > 1 && f.unit !== 'g') out.pz = { n: Math.round(grams / pw * 2) / 2, w: pw }; else out.eye = eyeMeasure(f.n, grams); }
     return out;
@@ -1383,7 +1444,7 @@ const Core = (() => {
     return res;
   }
 
-  return { estSugar, scaleLine, SNACK_BASE, spoonG, fitDose, EYE_MOD, eyeMeasure, parseRecipeText, gymSleepMove, gymElig, SLEEP_MIN, Z_WARN, Z_MAX, EX_AREAS, EXAMS, examLatest, consev, excessTips, proteinAdvice, foodIcon, mealQuota, suggestFoods, parseFoods, parseLabel, unitCode, pieceW, PIECE_OPT, eatenTotals, OUT, budget, offTrack, seeded, rebalance, ALC, adjustPlan, weekAlcohol, aerobicDays, SAT_WARN, SAT_MAX, SALT_MAX, UNITS, portion, freeLabel, dayTotals, RECIPES, PANTRY, PANTRY_CATS, STAPLES, TAG, EGG_MAX, FISH_MIN, recGroup, recVals, recDosi, mealCtx, recFits, weekCounts, pickRecipe, pantryMatch, normRecipe, nextGym,TZ, VERSION, SCHEMA, romeParts, romeToUTC, addDays, dow, mondayOf, diffDays, todayRome, nowMinRome, hhmm, WD, WDL, MESI, dateLabel, holidayOf, easter, parseICS, classify, shiftsFromICS, diffShifts, makeResolver, TYPE_INFO, MOD, GYM, GYM_RULE, gymSchedule, planDay, prepTomorrow, H_TYPES, parseHealth, dailyHealth, DAY_TOTAL, encryptBackup, decryptBackup };
+  return { estSugar, scaleLine, SNACK_BASE, spoonG, fitDose, VEG_K, adjustMeal, practUnit, MORNING_NO, EYE_MOD, eyeMeasure, parseRecipeText, gymSleepMove, gymElig, SLEEP_MIN, Z_WARN, Z_MAX, EX_AREAS, EXAMS, examLatest, consev, excessTips, proteinAdvice, foodIcon, mealQuota, suggestFoods, parseFoods, parseLabel, unitCode, pieceW, PIECE_OPT, eatenTotals, OUT, budget, offTrack, seeded, rebalance, ALC, adjustPlan, weekAlcohol, aerobicDays, SAT_WARN, SAT_MAX, SALT_MAX, UNITS, portion, freeLabel, dayTotals, RECIPES, PANTRY, PANTRY_CATS, STAPLES, TAG, EGG_MAX, FISH_MIN, recGroup, recVals, recDosi, mealCtx, recFits, weekCounts, pickRecipe, pantryMatch, normRecipe, nextGym,TZ, VERSION, SCHEMA, romeParts, romeToUTC, addDays, dow, mondayOf, diffDays, todayRome, nowMinRome, hhmm, WD, WDL, MESI, dateLabel, holidayOf, easter, parseICS, classify, shiftsFromICS, diffShifts, makeResolver, TYPE_INFO, MOD, GYM, GYM_RULE, gymSchedule, planDay, prepTomorrow, H_TYPES, parseHealth, dailyHealth, DAY_TOTAL, encryptBackup, decryptBackup };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
 /* ===== fine core ===== */
@@ -1499,7 +1560,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       ? `<button class="plus ${S.tab === k ? 'on' : ''}" data-tab="${k}"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>${l}</button>`
       : `<button class="${S.tab === k ? 'on' : ''}" data-tab="${k}" aria-current="${S.tab === k}">${svg(ic, S.tab === k ? '#C2410C' : '#5B5F68', 24)}${l}</button>`).join('');
   }
-  function render(keep = false) { const y = window.scrollY; refreshGym(); renderNav(); const v = { oggi: vOggi, cal: vCal, reg: vReg, ric: vRic, salute: vSalute, altro: vAltro }[S.tab]; $('#app').innerHTML = v(); window.scrollTo(0, keep ? y : 0); ringsScroll(); }
+  function render(keep = false) { const y = window.scrollY; refreshGym(); renderNav(); const v = { oggi: vOggi, cal: vCal, reg: vReg, ric: vRic, salute: vSalute, altro: vAltro }[S.tab]; $('#app').innerHTML = v(); window.scrollTo(0, keep ? y : 0); if (!keep && S.tab === 'oggi') { const n = $('#itNow'); if (n) n.scrollIntoView({ block: 'center' }); } ringsScroll(); }
   function ringsScroll() { // scendendo, gli anelli grandi si rimpiccioliscono e compare la pillola in alto; risalendo tornano grandi
     const big = $('#bigRings'), mini = $('#miniRings'), top = $('.top'); if (!big || !mini || !top) return;
     const r = big.getBoundingClientRect(), hb = top.getBoundingClientRect().bottom;
@@ -1520,6 +1581,11 @@ if (typeof module !== 'undefined') module.exports = Core;
     const done = p.items.filter(x => log.done[itemKey(x)]).length;
     const nowM = ds === today ? C.nowMinRome() : -1;
     const nextIt = ds === today ? p.items.find(x => x.t >= nowM && !log.done[itemKey(x)]) : null;
+    // ADESSO: attività iniziata da meno di 45 min e non spuntata; se non c'è, la prossima in arrivo
+    const isOpen = x => !log.done[itemKey(x)] && !x.skipped;
+    const nowIt = ds === today ? ([...p.items].reverse().find(x => x.t <= nowM && nowM - x.t < 45 && isOpen(x)) || nextIt) : null;
+    const thenIt = nowIt ? p.items.find(x => x.t > nowIt.t && isOpen(x)) : null;
+    let lineDone = ds !== today;
     const hasShifts = S.shifts.size > 0;
     const backupOld = !S.set.lastBackup || (Date.now() - S.set.lastBackup) > 7 * 864e5;
     const prep = C.prepTomorrow(ds, resolver, gymMap);
@@ -1537,10 +1603,15 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (evs.length) h += `<div class="card" style="border-left:6px solid #9A3412"><div class="kick" style="color:#9A3412">Imprevisti di oggi</div>${evs.map((e, i) => `<div class="row" style="justify-content:space-between;margin-top:6px"><span class="small"><b>${esc(impLabel(e))}</b></span><button class="btn ghost" data-act="impDel" data-i="${i}" style="color:#9A3412" aria-label="Annulla">✕</button></div>`).join('')}<div class="small mute" style="margin-top:4px">La giornata qui sotto è già adattata. ✕ per annullare.</div></div>`;
     h += `<div class="row" style="justify-content:space-between;margin:6px 0 8px"><div class="kick">La giornata · ${done}/${p.items.length} fatto</div><div class="row" style="gap:4px"><button class="btn sec small" data-act="imp" style="min-height:40px;padding:6px 10px">🔀 Imprevisto</button><button class="btn ghost small" data-act="editDay">Modifica giorno</button></div></div><div class="small mute" style="margin:-4px 0 8px">Tocca l'orario di una riga (⋯) per spostarla, saltarla o toglierla.</div>`;
     h += `<div class="col">${p.items.map(x => {
+      const isNow = x === nowIt, isThen = x === thenIt, isPast = ds === today && !isNow && x.t < nowM;
+      let line = ''; if (!lineDone && x.t > nowM) { lineDone = true; line = `<div class="nowline"><span>ora ${C.hhmm(nowM)}</span></div>`; }
+      return line + oneItem(x, isNow, isThen, isPast);
+    }).join('')}${!lineDone ? `<div class="nowline"><span>ora ${C.hhmm(nowM)}</span></div>` : ''}</div>`;
+    function oneItem(x, isNow, isThen, isPast) {
       const isMeal = x.kind === 'meal'; const col = isMeal ? C.MOD[x.mod].c : KC[x.kind]; const dk = x.kind === 'work' || x.kind === 'sleep'; const on = !!log.done[itemKey(x)];
       const badge = isMeal ? `<span class="badge" style="background:${col}">${x.mod === 'EX' ? 'imprevisto' : (x.mod === 'SPm' ? 'SP½' : x.mod) + ' · ' + C.MOD[x.mod].k}</span>` : x.extra ? `<span class="badge" style="background:#9A3412">imprevisto</span>` : x.skipped ? `<span class="badge" style="background:#9CA0A8">saltata</span>` : '';
-      return `<div class="item"><button class="t tbtn" data-act="itemMenu" data-k="${esc(itemKey(x))}" aria-label="Sposta, salta o togli">${C.hhmm(x.t)}<span class="tdot">⋯</span></button><div class="bar" style="background:${col}"></div><button class="box ${dk ? 'dk' : ''} ${on || x.skipped ? 'done' : ''}" data-act="tick" data-k="${esc(itemKey(x))}"><div class="ico" style="background:${col}">${svg(isMeal ? 'meal' : x.kind)}</div><div style="min-width:0"><div style="font-weight:800;font-size:14px">${esc(x.label)}${badge}</div><div class="small" style="color:${dk ? '#C9CCD3' : '#5B5F68'}">${(() => { const k = itemKey(x), m = C.MOD[x.mod]; const got = isMeal && m && ((log.free && log.free[k] && log.free[k].length) || (log.rec && log.rec[k])); return got ? `previsto: ${migl(m.k)} kcal${m.p ? ` · ${m.p} g proteine` : ''}` : esc(x.detail || ''); })()}</div></div><span class="tick ${on ? 'on' : ''}">${on ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4"><path d="M5 12l5 5 9-10"/></svg>' : ''}</span></button>${isMeal ? `<div class="acts">${C.recGroup(x.mod) ? `<button class="dice" data-act="dice" data-k="${esc(itemKey(x))}" aria-label="Un'altra ricetta">🎲</button>` : ''}<button class="dice" data-act="free" data-k="${esc(itemKey(x))}" aria-label="Cosa ho mangiato">✏️</button></div>` : ''}</div>${(() => { const fl = isMeal && log.free && log.free[itemKey(x)]; if (!fl || !fl.length) return ''; const k = fl.reduce((a, f) => a + f.k, 0), pr = fl.reduce((a, f) => a + f.p, 0); return `<button class="recb freeb" data-act="free" data-k="${esc(itemKey(x))}">✏️ ${esc(fl.map(f => f.n).join(', '))} <span>· ${Math.round(k)} kcal · ${Math.round(pr)} g ›</span></button>`; })()}${(() => { const r = isMeal && log.rec && recById.get(log.rec[itemKey(x)]); if (!r) return ''; const md = log.recMode && log.recMode[itemKey(x)]; const v = C.recVals(r, x.mod, md); return `<button class="recb" data-act="recOpen" data-id="${esc(r.id)}" data-k="${esc(itemKey(x))}">${C.TAG[r.t].ic} ${esc(r.n)}${x.mod === 'SPm' ? ' (metà dose)' : ''}${md === 'nc' ? ' · senza carboidrati' : ''} <span>· ${v.k} kcal · ${v.p} g ›</span></button>`; })()}${rebStrip(x, p, log, ds, wc)}`;
-    }).join('')}</div>`;
+      return `<div class="item${isNow ? ' now' : ''}${isPast ? ' past' : ''}"${isNow ? ' id="itNow"' : ''}><button class="t tbtn" data-act="itemMenu" data-k="${esc(itemKey(x))}" aria-label="Sposta, salta o togli">${C.hhmm(x.t)}<span class="tdot">⋯</span></button><div class="bar" style="background:${col}"></div><button class="box ${dk ? 'dk' : ''} ${on || x.skipped ? 'done' : ''}" data-act="tick" data-k="${esc(itemKey(x))}"><div class="ico" style="background:${col}">${svg(isMeal ? 'meal' : x.kind)}</div><div style="min-width:0">${isNow ? '<div class="nowtag">▶ ADESSO</div>' : isThen ? `<div class="thentag">POI · ${C.hhmm(x.t)}</div>` : ''}<div style="font-weight:800;font-size:14px">${esc(x.label)}${badge}</div><div class="small" style="color:${dk ? '#C9CCD3' : '#5B5F68'}">${(() => { const k = itemKey(x), m = C.MOD[x.mod]; const got = isMeal && m && ((log.free && log.free[k] && log.free[k].length) || (log.rec && log.rec[k])); return got ? `previsto: ${migl(m.k)} kcal${m.p ? ` · ${m.p} g proteine` : ''}` : esc(x.detail || ''); })()}</div></div><span class="tick ${on ? 'on' : ''}">${on ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4"><path d="M5 12l5 5 9-10"/></svg>' : ''}</span></button>${isMeal ? `<div class="acts">${C.recGroup(x.mod) ? `<button class="dice" data-act="dice" data-k="${esc(itemKey(x))}" aria-label="Un'altra ricetta">🎲</button>` : ''}<button class="dice" data-act="free" data-k="${esc(itemKey(x))}" aria-label="Cosa ho mangiato">✏️</button></div>` : ''}</div>${(() => { const fl = isMeal && log.free && log.free[itemKey(x)]; if (!fl || !fl.length) return ''; const k = fl.reduce((a, f) => a + f.k, 0), pr = fl.reduce((a, f) => a + f.p, 0); return `<button class="recb freeb" data-act="free" data-k="${esc(itemKey(x))}">✏️ ${esc(fl.map(f => f.n).join(', '))} <span>· ${Math.round(k)} kcal · ${Math.round(pr)} g ›</span></button>`; })()}${(() => { const r = isMeal && log.rec && recById.get(log.rec[itemKey(x)]); if (!r) return ''; const md = log.recMode && log.recMode[itemKey(x)]; const v = C.recVals(r, x.mod, md); return `<button class="recb" data-act="recOpen" data-id="${esc(r.id)}" data-k="${esc(itemKey(x))}">${C.TAG[r.t].ic} ${esc(r.n)}${x.mod === 'SPm' ? ' (metà dose)' : ''}${md === 'nc' ? ' · senza carboidrati' : ''} <span>· ${v.k} kcal · ${v.p} g ›</span></button>`; })()}${rebStrip(x, p, log, ds, wc)}`;
+    }
     const gs = p.gymShow || p.gym;
     if (p.gym) h += `<div class="card" style="margin-top:12px;border-top:6px solid #EA580C"><div class="row" style="justify-content:space-between"><h2>Palestra ${p.gymShow ? 'leggera (al posto della ' + p.gym + ')' : p.gym}</h2><span class="small mute">~${gs === "15'" ? 15 : 30} min</span></div><ol style="margin:8px 0 6px 18px;padding:0;font-size:14px;line-height:1.6">${C.GYM[gs].map(e => `<li>${esc(e)}</li>`).join('')}</ol><div class="small" style="color:#9A3412;font-weight:600">${C.GYM_RULE}</div></div>`;
     if (prep.list.length) h += `<div class="card" style="margin-top:12px"><div class="kick">Prepara domani · ${esc(C.TYPE_INFO[prep.type].name)}</div>${prep.list.map(x => `<div style="font-size:14px;margin-top:6px">• ${esc(x)}</div>`).join('')}</div>`;
@@ -2034,7 +2105,8 @@ if (typeof module !== 'undefined') module.exports = Core;
       ${(() => { const q = C.mealQuota(it.mod, list); S._frRem = q ? q.qk - q.k : null; S._frMod = it.mod; if (!q) return ''; const w = Math.min(100, Math.round(q.k / q.hi * 100)), mk = Math.round(q.qk / q.hi * 100); const col = q.st === 'over' ? '#534AB7' : q.st === 'warn' ? '#EF9F27' : '#3B6D11';
         return `<div class="card" id="frQuota" style="padding:12px 14px"><div class="row" style="gap:8px;align-items:center">${stBadge(q.st, 20)}<div class="small"><b>${esc(C.MOD[it.mod].n)}: ${migl(q.k)} di ${q.qk} kcal${q.needP ? ` · ${String(Math.round(q.p)).replace('.', ',')} di ${q.qp} g proteine` : ''}</b><br><span class="mute">${list.length ? esc(q.msg) : 'ancora niente segnato'}${it.mod === 'PZ' ? ' · massimo 320' : ''}</span></div></div>
           <div style="position:relative;height:10px;background:#ECEAE4;border-radius:5px;margin-top:8px;overflow:hidden"><div style="width:${w}%;height:100%;background:${col}"></div><div style="position:absolute;left:${mk}%;top:0;bottom:0;width:2px;background:#15171C"></div></div>
-          <div class="small mute" style="margin-top:4px">La lineetta nera è la quota del pasto.</div>${C.EYE_MOD[it.mod] ? `<div class="small" style="margin-top:8px;background:#E1F5EE;color:#04342C;border-radius:8px;padding:7px 9px">✋ <b>A occhio per questo pasto:</b> ${esc(C.EYE_MOD[it.mod])}</div>` : ''}${(() => { const sug = frSuggest(it.mod, list); if (!sug.length) return ''; S._frSug = sug;
+          <div class="small mute" style="margin-top:4px">La lineetta nera è la quota del pasto.</div>${C.EYE_MOD[it.mod] ? `<div class="small" style="margin-top:8px;background:#E1F5EE;color:#04342C;border-radius:8px;padding:7px 9px">✋ <b>A occhio per questo pasto:</b> ${esc(C.EYE_MOD[it.mod])}</div>` : ''}${(() => { const adj = list.length ? frAdjust(it, list) : []; S._frAdj = adj; if (!adj.length) return '';
+            return `<div class="small" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><b>🔧 Per stare nella quota:</b></div>${adj.map((x, i) => `<button data-act="frAdj" data-i="${i}" style="display:block;width:100%;text-align:left;margin-top:6px;padding:9px 12px;height:auto;min-height:44px;white-space:normal;line-height:1.35;font-size:16px;font-weight:400;background:#fff;border:2px solid var(--line);border-radius:12px;color:inherit"><b>${esc(x.txt)}</b><br><span class="mute" style="font-size:14px">${esc(x.info)}</span></button>`).join('')}<div class="small mute" style="margin-top:4px">Tocca per applicarlo al pasto (puoi sempre correggere con ✎).</div>`; })()}${(() => { if (S._frAdj && S._frAdj.length) return ''; const sug = frSuggest(it.mod, list); if (!sug.length) return ''; S._frSug = sug;
             return `<div class="small" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><b>${C.mealQuota(it.mod, list).needP && C.mealQuota(it.mod, list).qp - C.mealQuota(it.mod, list).p > 3 ? `Per le proteine che mancano (${Math.round(C.mealQuota(it.mod, list).qp - C.mealQuota(it.mod, list).p)} g):` : 'Per completare (scegline uno):'}</b></div>${sug.map((x, i) => `<button data-act="frSug" data-i="${i}" style="display:block;width:100%;text-align:left;margin-top:6px;padding:9px 12px;height:auto;min-height:44px;white-space:normal;line-height:1.35;font-size:15px;font-weight:400;background:#fff;border:2px solid var(--line);border-radius:12px;color:inherit">＋ <b>${esc(x.n)}</b>${x.extra ? ' <span class="mute" style="font-size:13px">(nuovo, se ce l\'hai)</span>' : ''} · ${esc(C.freeLabel({ unit: x.unit, qty: x.qty, pw: x.pw, g: x.r.g }))}${howMuch(x.n, x.r.g, x.unit) ? ` <span style="color:#085041">≈ ${esc(howMuch(x.n, x.r.g, x.unit))}</span>` : ''}<br><span class="mute" style="font-size:14px">+${x.r.k} kcal · <b>+${String(x.r.p).replace('.', ',')} g proteine</b>${x.r.s != null ? ` · saturi ${String(x.r.s).replace('.', ',')} g` : ''}${x.extra ? ' · <i>non è nel tuo elenco</i>' : ''}${x.over > 0 ? `<br>${x.swap ? `per restare in quota togli <b>${esc(x.swap.n)}</b> (−${x.swap.k} kcal)` : `sfori la quota di ${x.over} kcal: alleggerisci il pasto dopo`}` : ''}</span></button>`).join('')}<div class="small mute" style="margin-top:4px">Tocca per aggiungerlo al pasto (poi puoi toglierlo con ✕).</div>`; })()}</div>`; })()}
       ${list.length ? `<div class="card">${list.map((f, i) => `<div class="row" style="justify-content:space-between;margin-bottom:6px;${S._frDose && S._frDose.k === key && S._frDose.i === i ? 'background:#FAEEDA;border-radius:10px;padding:4px 6px' : ''}"><button class="small" data-act="freeEdit" data-k="${esc(key)}" data-i="${i}" style="all:unset;cursor:pointer;flex:1;font-size:14px;line-height:1.45"><b>${esc(f.n)}</b> · ${esc(C.freeLabel(f))} <span style="color:#B5461F">✎</span><br><span class="mute">${f.k} kcal · ${String(f.p).replace('.', ',')} g proteine${f.s != null ? ` · saturi ${String(f.s).replace('.', ',')} g` : ''}${f.z != null ? ` · zuccheri ${String(f.z).replace('.', ',')} g` : ''}${f.na != null ? ` · sale ${String(f.na).replace('.', ',')} g` : ''}${f.uova ? ` · 🥚${f.uova}` : ''}</span></button><button class="btn ghost" data-act="freeDel" data-k="${esc(key)}" data-i="${i}" style="color:#9A3412" aria-label="Togli">✕</button></div>`).join('')}<div class="small" style="border-top:1px solid var(--line);padding-top:6px"><b>Totale: ${Math.round(tk)} kcal · ${Math.round(tp)} g proteine</b></div><div class="small mute" style="margin-top:2px">Tocca un cibo per cambiarne la dose · ✕ per toglierlo</div></div>` : ''}
       ${ed ? '' : `<button class="btn sec full" data-act="frPaste" style="margin-bottom:10px">📋 Incolla cibi dal testo copiato</button><div id="frPasteBox" class="card" style="display:none"></div>`}
@@ -2081,11 +2153,15 @@ if (typeof module !== 'undefined') module.exports = Core;
   function fitBox(d) { // "quanto ne posso prendere" per stare nella quota del pasto
     const box = $('#frFit'); if (!box) return; box.innerHTML = '';
     if (S._frRem == null || !d.n || S._frEdit) return;
-    const f = C.fitDose({ n: d.n, g: nf(d.g), k: nf(d.k), p: nf(d.p), unit: d.unit, pw: nf(d.pw) }, S._frRem); if (!f) return;
+    const sv = (S.set.foods || {})[String(d.n).trim().toLowerCase()];
+    const porOf = x => { if (!x || !(nf(x.qty) > 0)) return 0; if (x.unit === 'g' || x.unit === 'ml') return nf(x.qty); const w = nf(x.pw); return w > 0 ? nf(x.qty) * w : 0; };
+    const por = porOf(sv) || porOf(d);
+    const f = C.fitDose({ n: d.n, g: nf(d.g), k: nf(d.k), p: nf(d.p), z: nf(d.z), unit: d.unit, pw: nf(d.pw), por }, S._frRem); if (!f) return;
     const n1 = v => String(v).replace('.', ',');
+    if (f.veg) { box.innerHTML = `<div class="small" style="margin-top:8px;background:#E1F5EE;color:#04342C;border-radius:8px;padding:8px 10px">🥦 <b>Verdura libera:</b> una porzione è <b>150–300 g</b> (1–2 pugni di cotta). Scrivi i grammi che mangi davvero.</div>`; return; }
     if (f.full) { box.innerHTML = `<div class="small" style="margin-top:8px;background:#F1EFE8;border-radius:8px;padding:8px 10px">📏 La quota di questo pasto è già piena: se ne prendi ancora, vai oltre.</div>`; return; }
     const how = f.big ? `≈ <b>${f.big} ${f.big === 1 ? 'cucchiaio grande' : 'cucchiai grandi'}</b> o <b>${f.small} ${f.small === 1 ? 'cucchiaino' : 'cucchiaini'}</b>` : f.pz ? `≈ <b>${n1(f.pz.n)} ${f.pz.n === 1 ? 'pezzo' : 'pezzi'}</b> da ${n1(f.pz.w)} g` : f.eye ? `≈ <b>${esc(f.eye)}</b>` : '';
-    box.innerHTML = `<div class="small" style="margin-top:8px;background:#E1F5EE;color:#04342C;border-radius:8px;padding:8px 10px">📏 <b>Quanto ne puoi prendere:</b> mancano ${S._frRem} kcal → <b>${n1(f.g)} g</b> ${how} · ${f.k} kcal · +${n1(f.p)} g proteine
+    box.innerHTML = `<div class="small" style="margin-top:8px;background:#E1F5EE;color:#04342C;border-radius:8px;padding:8px 10px">📏 <b>Quanto ne puoi prendere:</b> mancano ${S._frRem} kcal → <b>${n1(f.g)} g</b> ${how} · ${f.k} kcal · +${n1(f.p)} g proteine${f.cap ? `<br>Al massimo 1 porzione e mezza (la tua porzione è ${n1(Math.round(f.cap))} g): il resto del pasto prendilo da un altro cibo.` : ''}
       <button class="btn sec full" data-act="frFit" data-g="${f.g}" style="margin-top:6px;min-height:40px">Usa questa dose (${n1(f.g)} g)</button></div>`;
   }
   function freePreview() {
@@ -2112,20 +2188,35 @@ if (typeof module !== 'undefined') module.exports = Core;
   function frSuggest(mod, list) {
     const p = dayPlan(S.date); const log = S.logs.get(S.date) || {}; let t = null; try { t = C.eatenTotals(p, log, recById); } catch (e) {}
     const foods = Object.values(S.set.foods || {}).filter(f => !C.OUT.some(o => o.n === f.n));
-    const L = LIM(); return C.suggestFoods(mod, list, foods, { hiSat: t ? t.s >= L.satW : false, hiSalt: t ? t.na >= L.naW : false });
+    const it = p.items.find(x => itemKey(x) === S._frKey); const morning = mod === 'COL' || (it && it.t < 720 && ['SP', 'SPm', 'SL', 'PZ'].includes(mod));
+    const L = LIM(); return C.suggestFoods(mod, list, foods, { morning, hiSat: t ? t.s >= L.satW : false, hiSalt: t ? t.na >= L.naW : false });
+  }
+  function frAdjust(it, list) { // 🔧 max 2 proposte pratiche sui cibi del pasto
+    const p = dayPlan(S.date); const log = S.logs.get(S.date) || {}; let t = null; try { t = C.eatenTotals(p, log, recById); } catch (e) {}
+    const foods = Object.values(S.set.foods || {}).filter(f => !C.OUT.some(o => o.n === f.n));
+    return C.adjustMeal(it.mod, it.t, list, foods, { zHigh: t && t.z != null ? t.z >= LIM().zW : false });
+  }
+  async function frAdjApply(i) {
+    const x = (S._frAdj || [])[+i]; if (!x) return; const key = S._frKey; const l = S.logs.get(S.date) || { date: S.date, done: {} };
+    if (x.i != null) { const arr = l.free[key]; const f = arr[x.i]; if (!f) return; const ng = Math.round((f.g + x.dg) * 10) / 10; if (ng <= 0.5) arr.splice(x.i, 1); else { const r = ng / f.g; const sc = v => v == null ? v : Math.round(v * r * 10) / 10;
+        Object.assign(f, { g: ng, k: Math.round(f.k * r), p: sc(f.p), s: sc(f.s), z: sc(f.z), na: f.na == null ? f.na : Math.round(f.na * r * 100) / 100, qty: f.unit === 'g' || f.unit === 'ml' ? ng : Math.round(f.qty * r * 2) / 2 }); }
+      S.logs.set(S.date, l); await put('daylogs', l); }
+    else if (x.base) { const f = x.base, cm = v => v == null ? '' : String(v).replace('.', ','); const r = await addFree(key, { n: f.n, g: cm(f.g), k: cm(f.k), p: cm(f.p), s: cm(f.s), z: cm(f.z), na: cm(f.na), qty: cm(Math.round(x.dg)), unit: 'g', pw: '', uova: '' }); if (!r) return toast('Non riesco ad aggiungerlo'); }
+    render(true); freeModal(key); toast(`✅ ${mealName(key)}: ${x.txt}`);
   }
   async function frSugAdd(i) {
     const x = (S._frSug || [])[+i]; if (!x) return; const f = x.base; const cm = v => v == null ? '' : String(v).replace('.', ',');
     const r = await addFree(S._frKey, { n: f.n, g: cm(f.g), k: cm(f.k), p: cm(f.p), s: cm(f.s), na: cm(f.na), qty: String(x.qty), unit: x.unit, pw: x.pw != null ? String(x.pw) : '', uova: '' });
-    if (!r) return toast('Non riesco ad aggiungerlo'); render(true); freeModal(S._frKey); toast(`${f.n}: ${r.k} kcal · ${String(r.p).replace('.', ',')} g`);
+    if (!r) return toast('Non riesco ad aggiungerlo'); render(true); freeModal(S._frKey); toast(`✅ Aggiunto a: ${mealName(S._frKey)} · ${f.n} ${r.k} kcal · ${String(r.p).replace('.', ',')} g`);
   }
+  function mealName(key) { const it = dayPlan(S.date).items.find(x => itemKey(x) === key); return it ? `${it.label} ${C.hhmm(it.t)}` : 'pasto'; }
   async function freeAdd(key) {
     const d = freeRead(); if (!d.n) return toast('Scrivi il nome del cibo');
     if (badBase(d)) return toast('Grammi della parte 1 sbagliati: di solito 100');
     const ed = S._frDose && S._frDose.k === key ? S._frDose.i : null;
     const r = await addFree(key, d); if (!r) return toast('Mancano grammi, kcal o quantità');
     if (ed != null) { const l = S.logs.get(S.date); const arr = l.free[key]; const nw = arr.pop(); arr.splice(ed, 1, nw); await put('daylogs', l); S._frDose = null; }
-    S._frShow = false; render(true); freeModal(key); toast(`${ed != null ? 'Dose aggiornata · ' : ''}${d.n}: ${r.k} kcal · ${String(r.p).replace('.', ',')} g`);
+    S._frShow = false; render(true); freeModal(key); toast(`✅ ${ed != null ? 'Dose aggiornata in' : 'Aggiunto a'}: ${mealName(key)} · ${d.n} ${r.k} kcal · ${String(r.p).replace('.', ',')} g`);
   }
   // 📋 incolla: legge gli appunti (o il riquadro), riconosce i cibi e compila i campi
   const cm = v => v == null || v === '' ? '' : String(v).replace('.', ',');
@@ -2413,7 +2504,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (a === 'frPaste') { let txt = ''; try { txt = await navigator.clipboard.readText(); } catch (e) { } return txt && txt.trim() ? applyPaste(txt) : pasteBox('Incolla qui il testo copiato'); }
     if (a === 'frPasteRead') return applyPaste($('#frPasteTxt').value);
     if (a === 'frPasteOne') { const f = S._pasteList[+t.dataset.i]; S._frShow = true; freeModal(S._frKey, fdOf(f)); return $('#frForm').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
-    if (a === 'frPasteAll') { const key = S._frKey; let n = 0, k = 0; for (const f of S._pasteList.filter(f => !f.miss.length)) { const r = await addFree(key, fdOf(f)); if (r) { n++; k += r.k; } } S._frShow = false; render(true); freeModal(key); return toast(`${n} cibi aggiunti · ${k} kcal`); }
+    if (a === 'frPasteAll') { const key = S._frKey; let n = 0, k = 0; for (const f of S._pasteList.filter(f => !f.miss.length)) { const r = await addFree(key, fdOf(f)); if (r) { n++; k += r.k; } } S._frShow = false; render(true); freeModal(key); return toast(`✅ Aggiunti a: ${mealName(key)} · ${n} cibi · ${k} kcal`); }
     if (a === 'frFit') { $('#frQ').value = String(t.dataset.g).replace('.', ','); $('#frU').value = 'g'; $('#frU').dispatchEvent(new Event('change', { bubbles: true })); freePreview(); return toast('Dose impostata: tocca Aggiungi'); }
     if (a === 'frPick' || a === 'frNew') {
       const f = a === 'frPick' ? (S.set.foods || {})[t.dataset.n] : null;
@@ -2427,6 +2518,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (a === 'frHome') { const f = { ...(S.set.foods || {}) }; const x = f[t.dataset.n]; if (!x) return; f[t.dataset.n] = { ...x, home: x.home === false ? true : false }; await setSetting('foods', f); toast(f[t.dataset.n].home === false ? `${x.n}: finito, non te lo propongo` : `${x.n}: ce l'hai in casa`); return freeModal(S._frKey); }
     if (a === 'frDel') { const f = { ...(S.set.foods || {}) }; const n = (f[t.dataset.n] || {}).n; if (!confirm(`Togliere "${n}" dall'elenco? I pasti già segnati non cambiano.`)) return; delete f[t.dataset.n]; await setSetting('foods', f); return freeModal(S._frKey); }
     if (a === 'frSug') return frSugAdd(t.dataset.i);
+    if (a === 'frAdj') return frAdjApply(t.dataset.i);
     if (a === 'freeEdit') { const l = S.logs.get(S.date); const f = l.free[t.dataset.k][+t.dataset.i]; if (!f) return; const b = f.base || { g: f.g, k: f.k, p: f.p }; const sc = f.g > 0 ? b.g / f.g : 1;
       S._frDose = { k: t.dataset.k, i: +t.dataset.i }; S._frShow = true;
       freeModal(t.dataset.k, { n: f.n, g: cm(b.g), k: cm(b.k), p: cm(b.p), s: b.s != null ? cm(b.s) : f.s != null ? cm(Math.round(f.s * sc * 10) / 10) : '', z: b.z != null ? cm(b.z) : f.z != null ? cm(Math.round(f.z * sc * 10) / 10) : '', na: b.na != null ? cm(b.na) : f.na != null ? cm(Math.round(f.na * sc * 100) / 100) : '', qty: cm(f.qty), unit: f.unit || 'g', pw: f.pw != null ? String(f.pw) : '', uova: f.uova ? String(f.uova) : '' });
